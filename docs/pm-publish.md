@@ -123,13 +123,17 @@ the pve4 mount hook, which checks it against the node's allowlist
 3. **Provision**, on the container, with a registration token (valid one hour)
    minted from a workstation where `gh` can administer the repo. The token is
    needed only while the runner is unregistered. Later runs skip registration.
+   It is piped to the container on stdin, so it never appears on a command
+   line: not in the workstation's shell history, and not in `ps` there or on
+   pve4.
 
    ```bash
-   TOKEN=$(gh api -X POST repos/cpitzi/personal-matters/actions/runners/registration-token -q .token)
-   ssh root@pve4 "pct exec 130 -- env LC_ALL=C.UTF-8 PM_PUBLISH_RUNNER_TOKEN=$TOKEN bash -lc '
-     apt-get update && apt-get install -y git ansible
-     git clone https://github.com/lentago/kalmia /opt/kalmia 2>/dev/null || git -C /opt/kalmia pull --ff-only
-     cd /opt/kalmia && ansible-playbook -i inventory/hosts.yml pm-publish.yml'"
+   gh api -X POST repos/cpitzi/personal-matters/actions/runners/registration-token -q .token |
+     ssh root@pve4 "pct exec 130 -- env LC_ALL=C.UTF-8 bash -lc '
+       read -r PM_PUBLISH_RUNNER_TOKEN && export PM_PUBLISH_RUNNER_TOKEN
+       apt-get update && apt-get install -y git ansible
+       git clone https://github.com/lentago/kalmia /opt/kalmia 2>/dev/null || git -C /opt/kalmia pull --ff-only
+       cd /opt/kalmia && ansible-playbook -i inventory/hosts.yml pm-publish.yml'"
    ```
 
 4. **Check:** the runner shows `online` under the repo's Settings → Actions →
