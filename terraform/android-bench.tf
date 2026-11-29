@@ -8,7 +8,7 @@
 # kalmia owns only the guest's existence and shape. What runs inside it (the
 # Android SDK pieces, the emulator image and the probe app) is the spike's
 # runbook, kept with the spike and not in a role here: the bench is retired
-# when the spikes report, and #379 tracks that removal.
+# when the spikes report, and #381 tracks that removal.
 #
 # An LXC, not a VM: a container uses the node's KVM directly, with no nested
 # virtualisation, and the token pipeline has created a dozen of this shape.
@@ -31,7 +31,7 @@
 resource "proxmox_virtual_environment_container" "android_bench" {
   node_name     = "pve4"
   vm_id         = 129
-  description   = "android-bench: disposable bench for one headless Android emulator, for the SMS spikes lentago/epigaea#607 and #608. /dev/kvm is passed through by hand as root@pam (dev0); see terraform/android-bench.tf. Retire when the spikes report (#379).\n"
+  description   = "android-bench: disposable bench for one headless Android emulator, for the SMS spikes lentago/epigaea#607 and #608. /dev/kvm is passed through by hand as root@pam (dev0); see terraform/android-bench.tf. Retire when the spikes report (#381).\n"
   unprivileged  = true
   started       = true
   start_on_boot = true

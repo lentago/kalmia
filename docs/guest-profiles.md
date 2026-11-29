@@ -279,6 +279,9 @@ Proposed rules:
    testbed pair}, never both. `vms.tf` already says so for 104.
 2. **LXC caps ≤ 2× RAM per node** (proposal). pve4 is at 1.95×, so a new pve4
    LXC needs a move or a resize first.
+   One exception, on purpose and temporary: CT 129 `android-bench` (6 GiB,
+   #379), a disposable bench that is not in the table above, takes pve4 to
+   66.5 GiB (2.14×) until it is retired (#381).
 
 **Thin pools.** Figures are from #366. **All ceilings below are proposals
 pending #366's trim experiment** (`fstrim` in xubuntu-ws, then re-measure pve5
