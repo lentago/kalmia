@@ -459,7 +459,7 @@ and their membership live in [`terraform/pools.tf`](../terraform/pools.tf).
 | Pool | Comment | Members |
 |---|---|---|
 | `home` | Household: Home Assistant, the wall display, the kiosk | 100 haos, 118 brasenia, 128 kiosk-sim |
-| `dev` | Workstations, testbeds and benches | 102 xubuntu-ws, 104 fedora-ws, 120 xubuntu-test, 121 fedora-xfce-test, 129 android-bench |
+| `dev` | Workstations, testbeds and benches | 102 xubuntu-ws, 104 fedora-ws, 120 xubuntu-test, 121 fedora-xfce-test |
 | `platform` | Shared services: observability, web, automation | 105 grafana-stack, 113 n8n, 114 pub |
 | `ci` | GitHub Actions runners | 115 gha-runner, 123 pe-publish, 124 minecraft-runner, 126 minecraft-runner-2, 127 minecraft-runner-3 |
 | `k8s` | k3s cluster nodes | 119 k3s-1, 122 k3s-2 |
@@ -469,7 +469,7 @@ and their membership live in [`terraform/pools.tf`](../terraform/pools.tf).
 **Rule.** A guest's pool comes from its `guest_meta` entry, so a new guest
 gets a pool without a choice of its own:
 
-- class `ci-runner` goes to `ci`;
+- class `ci_runner` (the `guest_meta` key; its tag is `class-ci-runner`) goes to `ci`;
 - otherwise the pool follows `area`: `home` → `home`, `dev` → `dev`,
   `infra` / `observability` / `web` / `automation` / `publishing` →
   `platform`, `k8s` → `k8s`, `minecraft` → `minecraft`.

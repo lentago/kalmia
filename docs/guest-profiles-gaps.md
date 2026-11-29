@@ -52,7 +52,7 @@ Codification starts with #370 (profiles as `locals`, plan shows no changes).
 | 119, 122 | decision needed | stable addressing (DHCP today) | #376 |
 | 100 (appliance) | change | resource pool `home` (membership only, no guest diff) | #387 |
 | 102, 104 (workstation) | change | resource pool `dev` | #387 |
-| 120, 121, 129 (testbed) | change | resource pool `dev` | #387 |
+| 120, 121 (testbed) | change | resource pool `dev` | #387 |
 | CI runners | change | resource pool `ci` | #387 |
 | services | change | resource pool by area: 105, 113, 114 `platform`; 118, 128 `home`; 125 `minecraft` | #387 |
 | 119, 122 (k8s node) | change | resource pool `k8s` | #387 |

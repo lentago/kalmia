@@ -57,7 +57,6 @@ locals {
     minecraft_runner_3 = proxmox_virtual_environment_container.minecraft_runner_3.vm_id
     minecraft_lan      = proxmox_virtual_environment_container.minecraft_lan.vm_id
     kiosk_sim          = proxmox_virtual_environment_container.kiosk_sim.vm_id
-    android_bench      = proxmox_virtual_environment_container.android_bench.vm_id
   }
 }
 
