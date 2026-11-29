@@ -4,13 +4,16 @@
 # Dependencies: git, gh (for cloning; without it the pull still runs)
 # Usage: pull-all
 #   REPOS_DIR        override the directory to scan (default: {{ repos_dir }})
-#   PULL_ALL_CLONE   set to 0 to skip cloning new repos for this run
+#   PULL_ALL_CLONE   1 or 0 to clone new repos or not for this run (default
+#                    follows clone_repos: {{ 1 if (clone_repos | default(false) | bool) else 0 }})
 #
 # New repos are cloned the way the repos role clones them, so a repo created on
-# GitHub between plays shows up without a re-provision (kalmia#395):
-# <REPOS_DIR>/<owner>/<name> for the GitHub user and the org, with the same
-# directory aliases and skip list. An existing path is never touched, and empty
-# repos wait until they have a commit (they have no default branch to pull).
+# GitHub between plays shows up without a re-provision (kalmia#395): the same
+# clone_repos switch, HTTPS URL, <REPOS_DIR>/<owner>/<name> layout for the
+# GitHub user and the org, directory aliases and skip list. An existing path is
+# never touched. Two deliberate differences: empty repos wait until they have a
+# commit (they have no default branch to pull), and the listing is not capped
+# at the role's 200.
 #
 # ANSIBLE MANAGED — kalmia roles/shell. Local edits are overwritten on the next
 # run; change roles/shell/templates/pull-all.j2 instead.
@@ -68,8 +71,9 @@ clone_new() {
     for owner in "${owners[@]}"; do
         if ! names=$(gh repo list "$owner" --limit 1000 --json name,isEmpty \
                 -q '.[] | select(.isEmpty | not) | .name' 2>/dev/null); then
-            printf '\033[1;33m  ⚠ %s (could not list repos)\033[0m\n' "$owner"
-            fail=$((fail + 1))
+            # A notice, not a failure: no checkout needs attention, and an
+            # offline run already reports its failed pulls below.
+            printf '\033[1;33m  ⚠ not cloning new %s repos: could not list them\033[0m\n' "$owner"
             continue
         fi
         while IFS= read -r name; do
@@ -78,7 +82,7 @@ clone_new() {
             dir="$REPOS_DIR/$owner/$(clone_dir_name "$name")"
             [[ -e "$dir" ]] && continue
             mkdir -p "$REPOS_DIR/$owner"
-            if gh repo clone "$owner/$name" "$dir" -- --quiet 2>/dev/null; then
+            if git clone --quiet "https://github.com/$owner/$name.git" "$dir" 2>/dev/null; then
                 printf '\033[0;36m  +\033[0m %s/%s (cloned)\n' "$owner" "$name"
                 cloned=$((cloned + 1))
             else
@@ -89,7 +93,7 @@ clone_new() {
     done
 }
 
-[[ "${PULL_ALL_CLONE:-1}" == "0" ]] || clone_new
+[[ "${PULL_ALL_CLONE:-{{ 1 if (clone_repos | default(false) | bool) else 0 }}}" == "0" ]] || clone_new
 
 # --- Pull everything ----------------------------------------------------------
 
