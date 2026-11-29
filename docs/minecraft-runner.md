@@ -128,8 +128,11 @@ mount hook from its allowlist; see
    (`gh api repos/cpitzi/minecraft-builds/actions/runners`), and a canary run
    passes.
 
-**Firewalla:** as for pe-publish, a new MAC starts in quarantine (no internet)
-until it's approved in the Firewalla app. The MAC is pinned in Terraform, so a
-rebuild keeps that approval. The addresses of LXC 126 and 127 are inside the
+**Firewalla:** new-device quarantine is off (checked 2026-11-29), so a new MAC
+reaches the internet at once and needs no approval. The MAC is pinned in
+Terraform, so a rebuild keeps the guest's Firewalla device identity and any
+DHCP reservation for it. If quarantine is turned back on, a new MAC starts in
+group 45 `Quarantine` (no internet) until approved in the Firewalla app. The
+addresses of LXC 126 and 127 are inside the
 DHCP pool (nothing was free below it), so each also has a DHCP reservation for
 its MAC, written before the guest's first apply.

@@ -165,7 +165,7 @@ Baseline for every LXC class unless a class says otherwise:
 | `startup` | PVE default (no order) | No LXC depends on another's start order. PVE starts ordered guests first, then the rest |
 | `protection` | 0 (PVE default) | On a CT the flag blocks every rootfs and `mpN` update, so it would break Terraform's rootfs resizes and the mount hook (§ Protection). `prevent_destroy` guards the import-only CTs in Terraform |
 | Addressing | static IP in Terraform: below the Firewalla DHCP pool (.2 – .9) if free, else in the pool with a Firewalla reservation for the pinned MAC, recorded in the `.tf` comment | Other things address these guests by IP. An in-pool static IP without a reservation can be leased away while the guest is down (#350) |
-| MAC | pinned in Terraform | The Firewalla's device identity, quarantine approval and reservation follow the MAC across a rebuild ([README § Runner notes](../terraform/README.md#runner-notes-lxc-115)) |
+| MAC | pinned in Terraform | The Firewalla's device identity and DHCP reservation follow the MAC across a rebuild ([README § Runner notes](../terraform/README.md#runner-notes-lxc-115)) |
 
 ### CI runner LXC — 115, 123, 124, 126, 127, 130
 
