@@ -33,6 +33,9 @@ jobs:
       - name: Pre-tasks run under any --tags (kalmia#251)
         run: python3 tests/pretasks-always.py
 
+      - name: minecraft_lan sync decisions (kalmia#328)
+        run: python3 tests/bedrock-lan-sync-decide.py
+
       - name: Syntax check
         run: ansible-playbook --syntax-check -i inventory/hosts.yml site.yml
 
