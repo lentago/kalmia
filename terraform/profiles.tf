@@ -398,21 +398,6 @@ locals {
       docs       = "`terraform/kiosk-sim.tf`"
       backup_job = null
     }
-    android_bench = {
-      name       = "android-bench"
-      class      = "testbed"
-      vm         = false
-      file       = "android-bench.tf"
-      tier       = "disposable"
-      area       = "dev"
-      backup     = "weekly"
-      flags      = []
-      purpose    = "disposable bench for one headless Android emulator, for the SMS spikes lentago/epigaea#607 and #608. /dev/kvm is passed through by hand as root@pam (dev0); see terraform/android-bench.tf. Retire when the spikes report (#381)."
-      address    = "DHCP"
-      restart    = "disposable: reboot or rebuild freely. A rebuild comes back without dev0, so re-run the root@pam `pct set 129 --dev0 /dev/kvm` from `terraform/android-bench.tf`"
-      docs       = "`terraform/android-bench.tf`; #379, #381"
-      backup_job = null
-    }
   }
 
   # Ordered tag list per guest: class, owner, tier, area, backup, flags.
