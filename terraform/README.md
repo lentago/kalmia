@@ -15,7 +15,9 @@ own their capacity. kalmia keeps every other guest, including LXC 115
 Since #30 the layer also owns the cluster's two vzdump **backup jobs**
 ([`backup-jobs.tf`](backup-jobs.tf)) — the backup *policy* sits under the
 same drift detection as the guests it protects. Read that file's header
-before touching them: `guests-weekly` depends on its `exclude = ["100"]`.
+before touching them: `guests-weekly` backs up `all` guests except its `exclude`
+list (HAOS and xubuntu-ws, which have their own jobs, and the rebuildable CI
+runners and agent workers, #377).
 
 Suite boundary (2026-07-04): **kalmia = local infra, solidago = cloud infra.**
 
