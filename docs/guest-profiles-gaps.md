@@ -43,7 +43,7 @@ Codification starts with #370 (profiles as `locals`, plan shows no changes).
 | 100, 102, 104 | change | `protection` = 1; class `tags` | #371 (102, 104), #372 (100); tags #384 |
 | 100 | change | `startup` `order=1` | #372 |
 | 100, 104 | codify-only | `floating` = `dedicated` | #372 (100), #371 (104) |
-| 102 | decision needed | balloon: keep `balloon=0` or turn on the device with `floating = 16384` | #371 |
+| 102 | change | balloon: `floating = 16384` (option (b); pending until a cold restart) | #371 |
 | 100, 102, 104 | codify-only | `vga`, `hotplug` | #371, #372 |
 | every kalmia CT | change | class `tags` | #384 (from #373, #374, #375) |
 | CI runners | change | `cpuunits` = 50 | #373 |
@@ -105,7 +105,7 @@ Codification starts with #370 (profiles as `locals`, plan shows no changes).
 | Cores / sockets | 6 / 1 | 6 / 1 | 6 / 1 | none |
 | NUMA | 0 | default `false` | off (PVE default) | none |
 | Memory | 16384 | 16384 | 16384 | none |
-| Balloon | `0` (device off) | unset; reads as `floating = 0` | `floating = 16384` | decision needed |
+| Balloon | `0` (device off) | `floating = 16384` (#371) | `floating = 16384` | change (#371; pending until a cold restart) |
 | Machine | `q35` | `q35` | `q35` | none |
 | BIOS | unset (SeaBIOS) | default `seabios` | SeaBIOS (PVE default) | none |
 | `scsihw` | `virtio-scsi-single` | `virtio-scsi-single` | `virtio-scsi-single` | none |
@@ -123,11 +123,11 @@ Codification starts with #370 (profiles as `locals`, plan shows no changes).
 | Agent `fstrim_cloned_disks` | unset (off) | default `false` | off (PVE default) | none |
 | `onboot` | 1 | `true` | 1 | none |
 | `startup` | unset | unset | PVE default (none) | none |
-| `protection` | unset (0) | default `false` | 1 | change |
+| `protection` | unset (0) | `true` (#371) | 1 | change (#371) |
 | `tags` | none | `guest_tags` (#384) | `class-workstation;kalmia` + tier, area, backup, flags | change (#384) |
-| `vga` | unset (`std`) | unset (computed: drift invisible) | `std` (PVE default) | codify-only |
+| `vga` | unset (`std`) | `std` (#371) | `std` (PVE default) | codify-only (#371) |
 | `tablet` | unset (1) | default `true` | on (PVE default) | none |
-| `hotplug` | unset (`network,disk,usb`) | unset (computed: drift invisible) | `network,disk,usb` (PVE default) | codify-only |
+| `hotplug` | unset (`network,disk,usb`) | `network,disk,usb` (#371) | `network,disk,usb` (PVE default) | codify-only (#371) |
 | RNG device | none | default none | none (PVE default) | none |
 | Node | pve5 | pve5 | pve5 | none |
 | Backup job | workstation-daily | workstation-daily | workstation-daily | none |
@@ -143,7 +143,7 @@ Stopped, so every change takes effect on apply.
 | Cores / sockets | 4 / 1 | 4 / 1 | 4 / 1 | none |
 | NUMA | 0 | default `false` | off (PVE default) | none |
 | Memory | 8192 | 8192 | 8192 | none |
-| Balloon | unset (device on) | unset; reads as `floating = 0` | `floating = 8192` | codify-only |
+| Balloon | unset (device on) | `floating = 8192` (#371) | `floating = 8192` | codify-only (#371) |
 | Machine | `q35` | `q35` | `q35` | none |
 | BIOS | unset (SeaBIOS) | default `seabios` | SeaBIOS (PVE default) | none |
 | `scsihw` | `virtio-scsi-single` | `virtio-scsi-single` | `virtio-scsi-single` | none |
@@ -161,11 +161,11 @@ Stopped, so every change takes effect on apply.
 | Agent `fstrim_cloned_disks` | unset (off) | default `false` | off (PVE default) | none |
 | `onboot` | 0 | `false` | 0 | none |
 | `startup` | unset | unset | PVE default (none) | none |
-| `protection` | unset (0) | default `false` | 1 | change |
+| `protection` | unset (0) | `true` (#371) | 1 | change (#371) |
 | `tags` | none | `guest_tags` (#384) | `class-workstation;kalmia` + tier, area, backup, flags | change (#384) |
-| `vga` | unset (`std`) | unset (computed: drift invisible) | `std` (PVE default) | codify-only |
+| `vga` | unset (`std`) | `std` (#371) | `std` (PVE default) | codify-only (#371) |
 | `tablet` | unset (1) | default `true` | on (PVE default) | none |
-| `hotplug` | unset (`network,disk,usb`) | unset (computed: drift invisible) | `network,disk,usb` (PVE default) | codify-only |
+| `hotplug` | unset (`network,disk,usb`) | `network,disk,usb` (#371) | `network,disk,usb` (PVE default) | codify-only (#371) |
 | RNG device | none | default none | none (PVE default) | none |
 | Node | pve5 | pve5 | pve5 | none |
 | Backup job | guests-weekly | guests-weekly | guests-weekly | none |

@@ -30,7 +30,10 @@ locals {
       disk          = { iothread = true, discard = "on", ssd = true }
       nic_firewall  = true
       os_type       = "l26"
+      protection    = true
       tags          = ["class-workstation", "kalmia"]
+      hotplug       = "network,disk,usb"
+      vga_type      = "std"
     }
 
     # VM 100 haos

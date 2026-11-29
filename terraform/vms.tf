@@ -29,6 +29,8 @@ resource "proxmox_virtual_environment_vm" "xubuntu_ws" {
   started             = true
   reboot_after_update = false
   boot_order          = ["scsi0", "net0"]
+  protection          = local.guest_profiles.workstation.protection
+  hotplug             = local.guest_profiles.workstation.hotplug
 
   # qemu-guest-agent is installed in the guest; this attaches its virtio
   # channel so vzdump can freeze the filesystem and PVE can run fstrim.
@@ -54,8 +56,19 @@ resource "proxmox_virtual_environment_vm" "xubuntu_ws" {
     flags   = local.guest_profiles.workstation.cpu_flags
   }
 
+  # floating = dedicated turns the balloon device on, never inflated (min =
+  # max), as on every other VM, so PVE gets guest memory stats and drift is
+  # visible. Live was `balloon: 0` (device off), which bpg/proxmox reads the
+  # same as unset. Enabling the device isn't hotpluggable: the apply leaves
+  # it pending until a cold `qm reboot 102`, batched with #365's CPU flags
+  # (#371, option (b)).
   memory {
     dedicated = 16384
+    floating  = 16384
+  }
+
+  vga {
+    type = local.guest_profiles.workstation.vga_type
   }
 
   # Moved off `local` (pve5's root fs) to thin LVM and grown 32 -> 64 GB
@@ -126,6 +139,8 @@ resource "proxmox_virtual_environment_vm" "fedora_ws" {
   started             = true
   reboot_after_update = false
   boot_order          = ["scsi0", "net0"]
+  protection          = local.guest_profiles.workstation.protection
+  hotplug             = local.guest_profiles.workstation.hotplug
 
   agent {
     enabled = local.guest_profiles.workstation.agent_enabled
@@ -142,8 +157,15 @@ resource "proxmox_virtual_environment_vm" "fedora_ws" {
     flags   = local.guest_profiles.workstation.cpu_flags
   }
 
+  # floating = dedicated keeps the balloon device present and never inflated
+  # (the live behaviour), visible to Terraform instead of reading as 0.
   memory {
     dedicated = 8192
+    floating  = 8192
+  }
+
+  vga {
+    type = local.guest_profiles.workstation.vga_type
   }
 
   disk {
