@@ -218,7 +218,7 @@ PR for this doc lists the pool's gaps for filing there.
 | Swap | **0** | kubelet wants swap off |
 | Rootfs | 24 GiB, no mount points | Cluster storage is in-guest |
 | `tags` | `class-k8s-node`, `kalmia` | |
-| Addressing | a **stable** address — **decision**: a Firewalla reservation on the DHCP lease, or a static IP | The node IP is part of a k3s node's identity, and a changed lease after a reboot breaks the join |
+| Addressing | a **stable** address: DHCP with a Firewalla reservation on each node's lease (119 `.25`, 122 `.136`; decided in #376) | The node IP is part of a k3s node's identity, and a changed lease after a reboot breaks the join |
 | MAC | pinned | Today the MAC is computed, so a rebuild gets a new one and a new lease |
 | Node | anti-affinity: one node per PVE host (119 on pve5, 122 on pve4) | Losing one host mustn't take the pair down |
 | Backups | `guests-weekly` | |
