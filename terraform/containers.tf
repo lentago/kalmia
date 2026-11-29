@@ -21,13 +21,13 @@ resource "proxmox_virtual_environment_container" "n8n" {
   node_name     = "pve4"
   vm_id         = 113
   description   = "n8n workflow automation (Docker). Editor at http://192.168.139.13:5678\n"
-  unprivileged  = true
+  unprivileged  = local.guest_profiles.service.unprivileged
   started       = true
-  start_on_boot = true
+  start_on_boot = local.guest_profiles.service.start_on_boot
 
   features {
-    nesting = true
-    keyctl  = true # Docker-in-LXC
+    nesting = local.guest_profiles.service.features_nesting
+    keyctl  = true # Docker-in-LXC: beyond the service profile, this guest only
   }
 
   cpu {
@@ -98,12 +98,12 @@ resource "proxmox_virtual_environment_container" "pub" {
   node_name     = "pve4"
   vm_id         = 114
   description   = "Caddy webserver (pub.lan, 192.168.139.9) replacing the retired web.lan. Serves NAS /volume1/lentago/web (bind-mounted to /srv/www) with directory browsing. Drop files via NAS share; room for a dynamic reverse_proxy backend later.\n"
-  unprivileged  = true
+  unprivileged  = local.guest_profiles.service.unprivileged
   started       = true
-  start_on_boot = true
+  start_on_boot = local.guest_profiles.service.start_on_boot
 
   features {
-    nesting = true
+    nesting = local.guest_profiles.service.features_nesting
   }
 
   cpu {
@@ -189,12 +189,12 @@ import {
 resource "proxmox_virtual_environment_container" "grafana_stack" {
   node_name     = "pve5"
   vm_id         = 105
-  unprivileged  = true
+  unprivileged  = local.guest_profiles.service.unprivileged
   started       = true
-  start_on_boot = true
+  start_on_boot = local.guest_profiles.service.start_on_boot
 
   features {
-    nesting = true
+    nesting = local.guest_profiles.service.features_nesting
   }
 
   cpu {
@@ -278,9 +278,9 @@ resource "proxmox_virtual_environment_container" "brasenia" {
   node_name     = "pve4"
   vm_id         = 118
   description   = "brasenia — the wall display's renderer and streamer (192.168.139.19). Renders the viewport's panes to 4K HEVC HLS :8080 for the office Roku dev channel. Provisioned by brasenia.yml (docs/brasenia.md).\n"
-  unprivileged  = true
+  unprivileged  = local.guest_profiles.service.unprivileged
   started       = true
-  start_on_boot = true
+  start_on_boot = local.guest_profiles.service.start_on_boot
 
   # nesting gives the container user namespaces, which Chromium's sandbox
   # needs before the renderer may show a site other than pub.lan (#194). The
@@ -288,7 +288,7 @@ resource "proxmox_virtual_environment_container" "brasenia" {
   # PVE allows with VM.Allocate. Changing features later is a root@pam step
   # (README "Rails": on update the provider sends every flag).
   features {
-    nesting = true
+    nesting = local.guest_profiles.service.features_nesting
   }
 
   cpu {

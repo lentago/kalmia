@@ -61,13 +61,13 @@ resource "proxmox_virtual_environment_container" "k3s" {
   node_name     = each.value.node_name
   vm_id         = each.value.vm_id
   description   = "osmunda k3s node (${each.key}) — Kubernetes platform, C01 phase 1 (lentago/.github#119). In-guest k3s install/join provisioned from the osmunda repo; this layer owns only the container.\n"
-  unprivileged  = true
+  unprivileged  = local.guest_profiles.k8s_node.unprivileged
   started       = true
-  start_on_boot = true
+  start_on_boot = local.guest_profiles.k8s_node.start_on_boot
 
   features {
-    nesting = true
-    keyctl  = true # containerd keyring — see k3s-in-LXC notes above
+    nesting = local.guest_profiles.k8s_node.features_nesting
+    keyctl  = local.guest_profiles.k8s_node.features_keyctl
   }
 
   cpu {
@@ -76,7 +76,7 @@ resource "proxmox_virtual_environment_container" "k3s" {
 
   memory {
     dedicated = 6144
-    swap      = 0 # kubelet wants swap off — see k3s-in-LXC notes above
+    swap      = local.guest_profiles.k8s_node.swap
   }
 
   disk {
