@@ -58,8 +58,11 @@ jobs:
       review_prompt: |
         This repository is lentago/kalmia, the Lentago Labs provisioning system
         for workstations, VMs and containers. Ansible (repo root: roles,
-        profiles, the site/pub/brasenia/pe-publish/pve-host playbooks,
-        bootstrap.sh) owns what is inside a machine's OS; Terraform
+        profiles, bootstrap.sh and the root-level playbooks: `site.yml` for
+        workstations, and one per server or host, such as pub, brasenia,
+        pe-publish, pm-publish and pve-host; list the `*.yml` files at the
+        root for the full set, all playbooks except `requirements.yml`, the
+        Galaxy requirements file) owns what is inside a machine's OS; Terraform
         (`terraform/`, bpg/proxmox) owns Proxmox guest existence and shape and
         is applied from CI on merge. Focus your review on:
 
@@ -74,8 +77,8 @@ jobs:
           not hard-coded in a role, and a change to one of the five profiles
           (crostini, baguette, xubuntu, fedora, ubuntu_laptop) should be
           reflected in the others, adapted per package manager. Server
-          playbooks (pub, brasenia, pe-publish) stay standalone rather than
-          becoming desktop profiles.
+          and host playbooks (every root-level playbook other than
+          `site.yml`) stay standalone rather than becoming desktop profiles.
         - **Terraform live-apply safety**: a merge to `main` applies
           `terraform/**` to the real cluster. Flag anything that would destroy
           or recreate a guest, drift from the `homelab-cluster` state, touch VM
