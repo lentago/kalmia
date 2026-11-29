@@ -1,8 +1,9 @@
 # osmunda k3s node pool — the new Kubernetes platform (C01 phase 1,
 # lentago/.github#119). The first guests this layer stands up for the k8s work.
-# This layer owns only the two containers' *existence and shape*; the in-guest
-# k3s install, the host-side LXC accommodations below, and the cluster join all
-# live in the osmunda repo and run at k3s install time — not here.
+# This layer owns only the two containers' *existence and shape*. The in-guest
+# k3s install, the host-side LXC accommodations below, and the cluster join
+# were done by hand at install time and are in no repository yet; #231
+# (decided 2026-10-30) codifies them here in kalmia, not in osmunda.
 #
 # Placement: k3s-1 on pve5, k3s-2 on pve4 — deliberately split across two PVE
 # hosts so losing a single node can't take the whole pair down at once.
