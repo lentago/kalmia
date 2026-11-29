@@ -28,7 +28,7 @@ guest moves:
 | Interactive workstation VM | 102 xubuntu-ws, 104 fedora-ws (parked) | A persistent desktop/dev host where people and Claude sessions work all day | kalmia |
 | Appliance VM with hardware passthrough | 100 haos | A vendor OS image bound to physical radios on one node, mission-critical at home | kalmia |
 | Disposable test VM | 120 xubuntu-test, 121 fedora-xfce-test | Reset to a `pristine` snapshot between provisioning runs ([`testbed.md`](testbed.md)) | kalmia |
-| CI runner LXC | 115 gha-runner, **123 pe-publish**, 124 minecraft-runner, 126 minecraft-runner-2, 127 minecraft-runner-3 | Run GitHub Actions jobs; rebuildable from template + playbook | kalmia |
+| CI runner LXC | 115 gha-runner, **123 pe-publish**, 124 minecraft-runner, 126 minecraft-runner-2, 127 minecraft-runner-3, 130 pm-publish | Run GitHub Actions jobs; rebuildable from template + playbook | kalmia |
 | Agent worker LXC | 110 – 112, 116, 117 (claude-runner 1 – 5) | Headless Claude workers taking queued jobs | **claytonia** (profile defined here, codified in lentago/claytonia `terraform/`) |
 | Service LXC | 105 grafana-stack, 113 n8n, 114 pub, 118 brasenia, 125 minecraft-lan, 128 kiosk-sim | A long-running LAN service other things depend on | kalmia |
 | Cluster-node LXC | 119 k3s-1, 122 k3s-2 | A member of the osmunda k3s cluster | kalmia |
@@ -167,7 +167,7 @@ Baseline for every LXC class unless a class says otherwise:
 | Addressing | static IP in Terraform: below the Firewalla DHCP pool (.2 – .9) if free, else in the pool with a Firewalla reservation for the pinned MAC, recorded in the `.tf` comment | Other things address these guests by IP. An in-pool static IP without a reservation can be leased away while the guest is down (#350) |
 | MAC | pinned in Terraform | The Firewalla's device identity, quarantine approval and reservation follow the MAC across a rebuild ([README § Runner notes](../terraform/README.md#runner-notes-lxc-115)) |
 
-### CI runner LXC — 115, 123, 124, 126, 127
+### CI runner LXC — 115, 123, 124, 126, 127, 130
 
 | Attribute | Target | Reason |
 |---|---|---|
@@ -236,10 +236,10 @@ write to `neptune`, in snapshot mode with zstd.
 | `workstation-daily` | 02:00 | daily 7, weekly 4, monthly 3 | Primary workstation (102) |
 | `guests-weekly` | Sun 03:00 | weekly 4, monthly 3 | `all` minus `exclude`: the parked workstation (104), testbeds, services, cluster nodes, **and today also every CI runner and agent worker** |
 
-**Proposed (decision needed):** add the CI runners (115, 123, 124, 126, 127)
-and agent workers (110 – 112, 116, 117) to `guests-weekly`'s `exclude`. They
+**Proposed (decision needed):** add the CI runners (115, 123, 124, 126, 127,
+130) and agent workers (110 – 112, 116, 117) to `guests-weekly`'s `exclude`. They
 are rebuildable from a template plus a playbook (or the forge image), and keep
-their state in GitHub and on the NAS. That is ten weekly dumps, of 224 GiB of
+their state in GitHub and on the NAS. That is eleven weekly dumps, of 232 GiB of
 provisioned rootfs, that restore nothing a rebuild doesn't. `all` + `exclude` stays the
 pairing, so a new guest is backed up by default.
 
@@ -394,6 +394,7 @@ read as words in the tree.
 | 125 | minecraft-lan | service | kalmia | standard | minecraft | weekly | |
 | 128 | kiosk-sim | service | kalmia | disposable | home | weekly | |
 | 129 | android-bench | testbed | kalmia | disposable | dev | weekly | |
+| 130 | pm-publish | ci-runner | kalmia | standard | publishing | weekly | |
 | 110 – 112, 116, 117 | claude-runner{,-2 … -5} | agent-worker | claytonia | standard | agents | weekly | |
 
 - **CT 129 `android-bench`** is in none of ADR-0007's classes. It is a

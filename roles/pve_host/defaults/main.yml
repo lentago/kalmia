@@ -24,7 +24,8 @@ pve_host_mount_hook_from: 192.168.139.15
 pve_host_mount_hook_pubkey: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHwka+aJSg5D7Jsl+/H0WOlopb0iwMV9yWNSiAjIyenp kalmia-ci-mount-hook"
 # Every bind mount the hook may apply. Each must equal, character for
 # character, a mount the terraform layer requests (terraform/pe-publish.tf,
-# terraform/minecraft-runner.tf, terraform/minecraft-lan.tf);
+# terraform/pm-publish.tf, terraform/minecraft-runner.tf,
+# terraform/minecraft-lan.tf);
 # anything else is refused. `spec` is PVE's canonical mpN string, as
 # `pct config` prints it.
 pve_host_mount_hook_allow:
@@ -38,6 +39,11 @@ pve_host_mount_hook_allow:
   - vmid: 123
     key: mp2
     spec: /mnt/neptune-lentago/web/viewport/panes/search-board,mp=/srv/www/viewport/panes/search-board
+  # LXC 130 pm-publish: cpitzi/personal-matters publish runner (#391). Its
+  # site's directory only, not the rest of web/ and not /srv/www.
+  - vmid: 130
+    key: mp0
+    spec: /mnt/neptune-lentago/web/personal,mp=/srv/www/personal
   # LXC 124 minecraft-runner: cpitzi/minecraft-builds CI runner (#293).
   - vmid: 124
     key: mp0

@@ -1,0 +1,25 @@
+---
+# ============================================================================
+# Provision the pm-publish LXC (130, pve4) — the self-hosted Actions runner
+# that publishes cpitzi/personal-matters to pub.lan/personal/ on every merge
+# (#391). The pe_publish role with this repo's values from
+# roles/pe_publish/vars/pm_publish.yml. Self-provisioning, same as
+# pe-publish.yml: run this ON the container.
+#
+#   PM_PUBLISH_RUNNER_TOKEN=<token> ansible-playbook -i inventory/hosts.yml pm-publish.yml
+#
+# The token is needed only for the first registration. The guest and its NAS
+# bind mount are created by terraform/pm-publish.tf (CI apply-on-merge, mount
+# via the pve_host mount hook). See docs/pm-publish.md.
+# ============================================================================
+- name: Provision the personal-matters publish runner
+  hosts: all
+  gather_facts: true
+  become: false
+
+  tasks:
+    - name: Run the pe_publish role for cpitzi/personal-matters
+      ansible.builtin.import_role:
+        name: pe_publish
+        vars_from: pm_publish
+      tags: [pm_publish, runner]

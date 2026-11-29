@@ -2,11 +2,13 @@
 # ============================================================================
 # pe_publish — installs the publish toolchain (python3 + venv for the MkDocs
 # build, git, rsync) and the GitHub Actions runner agent, registers it to
-# cpitzi/professional-endeavors and runs it as a systemd service under an
-# unprivileged user in the share's gid-1000 group, behind a job-started hook
-# that stops every job but publish.yml on main (#195). Registration needs a
-# one-hour token in PE_PUBLISH_RUNNER_TOKEN on the first run only; see
-# docs/pe-publish.md.
+# pe_publish_repo (cpitzi/professional-endeavors by default,
+# cpitzi/personal-matters with vars_from: pm_publish) and runs it as a systemd
+# service under an unprivileged user in the share's gid-1000 group, behind a
+# job-started hook that stops every job but publish.yml on main (#195).
+# Registration needs a one-hour token in the pe_publish_token_env variable
+# (PE_PUBLISH_RUNNER_TOKEN, PM_PUBLISH_RUNNER_TOKEN) on the first run only;
+# see docs/pe-publish.md, docs/pm-publish.md.
 # ============================================================================
 - name: Install the publish toolchain and runner dependencies
   ansible.builtin.apt:
@@ -85,12 +87,12 @@
   ansible.builtin.fail:
     msg: >-
       The runner is not registered yet. Mint a token and pass it in the
-      environment: PE_PUBLISH_RUNNER_TOKEN=$(gh api -X POST
+      environment: {{ pe_publish_token_env }}=$(gh api -X POST
       repos/{{ pe_publish_repo }}/actions/runners/registration-token -q .token)
-      — see docs/pe-publish.md.
+      — see {{ pe_publish_docs }}.
   when:
     - not pe_publish_registered.stat.exists
-    - lookup('ansible.builtin.env', 'PE_PUBLISH_RUNNER_TOKEN') | length == 0
+    - lookup('ansible.builtin.env', pe_publish_token_env) | length == 0
 
 # config.sh refuses to run as root; runuser avoids needing sudo in the guest.
 - name: Register the runner with {{ pe_publish_repo }}
@@ -105,7 +107,7 @@
       - --url
       - "https://github.com/{{ pe_publish_repo }}"
       - --token
-      - "{{ lookup('ansible.builtin.env', 'PE_PUBLISH_RUNNER_TOKEN') }}"
+      - "{{ lookup('ansible.builtin.env', pe_publish_token_env) }}"
       - --name
       - "{{ pe_publish_runner_name }}"
       - --labels

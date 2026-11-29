@@ -171,7 +171,8 @@ Five checks are merge-blocking (marked **required** below); see Workflow.
   (`tf-lint / tf-lint`)
 - **pe-publish guard** (`.github/workflows/pe-publish-guard.yml`): runs the
   `pe_publish` job-started hook under fake runner process trees
-  (`tests/pe-publish-job-guard.sh`). Path-filtered to the role, so never
+  (`tests/pe-publish-job-guard.sh`), once per instance of the role:
+  pe-publish (LXC 123) and pm-publish (LXC 130, `vars/pm_publish.yml`). Path-filtered to the role, so never
   required.
 - **Claude** workflows: `@claude` responder + (manual) PR review. Not required.
 

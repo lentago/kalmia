@@ -1,10 +1,16 @@
 ---
 # ============================================================================
-# pe_publish — the self-hosted Actions runner for cpitzi/professional-endeavors
-# on LXC 123 (pve4, #190). Its workflow builds the MkDocs wiki into
-# /srv/www/wiki and renews the search-map/search-board brasenia panes; both
-# are NAS bind mounts attached by the kalmia mount hook. See
-# docs/pe-publish.md.
+# pe_publish — a guarded self-hosted Actions runner that publishes one
+# personal repo's MkDocs site to the pub.lan web share. These defaults are
+# the original instance: cpitzi/professional-endeavors on LXC 123 (pve4,
+# #190), whose workflow builds the wiki into /srv/www/wiki and renews the
+# search-map/search-board brasenia panes, all NAS bind mounts attached by the
+# kalmia mount hook. See docs/pe-publish.md.
+#
+# Other instances override the per-repo values below from a vars file in
+# this role, loaded with vars_from: vars/pm_publish.yml is
+# cpitzi/personal-matters on LXC 130 (#391, docs/pm-publish.md). Keeping
+# them inside the role keeps them under the guard test's CI path filter.
 # ============================================================================
 pe_publish_repo: cpitzi/professional-endeavors
 pe_publish_runner_name: pe-publish
@@ -12,6 +18,10 @@ pe_publish_runner_name: pe-publish
 pe_publish_runner_labels: pe-publish
 pe_publish_runner_user: runner
 pe_publish_runner_dir: /opt/actions-runner
+# The environment variable that carries the one-hour registration token on
+# the first run, and the doc the role's messages and the guard point at.
+pe_publish_token_env: PE_PUBLISH_RUNNER_TOKEN
+pe_publish_docs: docs/pe-publish.md
 
 # Bootstrap version only: the agent updates itself once registered, and the
 # install is skipped whenever config.sh exists, so bumping this affects
@@ -28,7 +38,9 @@ pe_publish_allowed_ref: refs/heads/main
 # publish.yml's triggers (#206). Any other event that runs main's copy of the
 # workflow, pull_request_target or schedule say, would match the three above.
 pe_publish_allowed_events: [push, workflow_dispatch]
-pe_publish_job_guard: /usr/local/bin/pe-publish-job-guard.sh
+# The guard's name: its journal tag (logger -t) and its file name.
+pe_publish_guard_tag: pe-publish-job-guard
+pe_publish_job_guard: /usr/local/bin/{{ pe_publish_guard_tag }}.sh
 
 # The share is CIFS forced to uid/gid 101000 (container 1000), mode 0770, so
 # membership of a gid-1000 group is what grants writes. Same group name as
