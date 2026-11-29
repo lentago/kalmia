@@ -39,6 +39,11 @@ locals {
       disk          = { iothread = true, discard = "on", ssd = true }
       nic_firewall  = false
       os_type       = "l26"
+      protection    = true
+      tags          = ["class-appliance", "kalmia"]
+      hotplug       = "network,disk,usb"
+      startup_order = 1
+      vga_type      = "std"
     }
 
     # VMs 120 xubuntu-test, 121 fedora-xfce-test. No cpu_flags, discard or
