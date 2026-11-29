@@ -26,6 +26,7 @@ resource "proxmox_virtual_environment_container" "kiosk_sim" {
 
   cpu {
     cores = 1
+    units = local.guest_profiles.service.cpu_units
   }
 
   memory {

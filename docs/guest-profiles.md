@@ -202,7 +202,7 @@ PR for this doc lists the pool's gaps for filing there.
 |---|---|---|
 | `features` | `nesting=1`; plus `keyctl=1` only for Docker hosts (113) | Docker-in-LXC needs the kernel keyring |
 | Cores / memory / swap / rootfs | sized per guest (gap table); swap 512 MiB, or 256 MiB on a 512 MiB guest (128) | |
-| `cpuunits` | 100 (PVE default, explicit) | Services keep full weight against batch classes |
+| `cpuunits` | 100 (PVE default, explicit; `cpu_units` in the `service` profile, #374) | Services keep full weight against batch classes |
 | Mount points | 114: root@pam bind mounts (import-only); 125: one hook mount, `ro=1` | |
 | `tags` | `class-service`, `kalmia` | |
 | Node | pve4, except 105 on pve5 | |

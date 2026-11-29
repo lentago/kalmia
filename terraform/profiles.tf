@@ -87,6 +87,7 @@ locals {
       unprivileged     = true
       start_on_boot    = true
       features_nesting = true
+      cpu_units        = 100 # PVE default, explicit so drift is visible (#374)
       tags             = ["class-service", "kalmia"]
     }
 
