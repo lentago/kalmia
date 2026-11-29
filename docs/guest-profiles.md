@@ -279,9 +279,6 @@ Proposed rules:
    testbed pair}, never both. `vms.tf` already says so for 104.
 2. **LXC caps ≤ 2× RAM per node** (proposal). pve4 is at 1.95×, so a new pve4
    LXC needs a move or a resize first.
-   One exception, on purpose and temporary: CT 129 `android-bench` (6 GiB,
-   #379), a disposable bench that is not in the table above, takes pve4 to
-   66.5 GiB (2.14×) until it is retired (#381).
 
 **Thin pools.** Figures are from #366. **All ceilings below are proposals
 pending #366's trim experiment** (`fstrim` in xubuntu-ws, then re-measure pve5
@@ -393,13 +390,8 @@ read as words in the tree.
 | 124, 126, 127 | minecraft-runner{,-2,-3} | ci-runner | kalmia | standard | minecraft | weekly | |
 | 125 | minecraft-lan | service | kalmia | standard | minecraft | weekly | |
 | 128 | kiosk-sim | service | kalmia | disposable | home | weekly | |
-| 129 | android-bench | testbed | kalmia | disposable | dev | weekly | |
 | 110 – 112, 116, 117 | claude-runner{,-2 … -5} | agent-worker | claytonia | standard | agents | weekly | |
 
-- **CT 129 `android-bench`** is in none of ADR-0007's classes. It is a
-  disposable bench, so it carries `class-testbed` on purpose, although the
-  testbed profile above is written for VMs. Its shape stays the literals in
-  [`android-bench.tf`](../terraform/android-bench.tf).
 - **VM 102** is on its own `workstation-daily` job (`guests-weekly` excludes
   it), so it carries `backup-daily`.
 - **Testbeds 120, 121:** `qm rollback … pristine` keeps the current
