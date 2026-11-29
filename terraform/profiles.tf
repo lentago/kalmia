@@ -314,7 +314,7 @@ locals {
       file       = "pe-publish.tf"
       tier       = "standard"
       area       = "publishing"
-      backup     = "weekly"
+      backup     = "none"
       flags      = []
       purpose    = "GitHub Actions runner for cpitzi/professional-endeavors (label pe-publish): builds the wiki into pub.lan/wiki and renews its brasenia panes. NAS mounts attached by the kalmia mount hook (#190). Provisioned by pe-publish.yml."
       address    = "192.168.139.5 (static, below the DHCP pool)"
@@ -329,7 +329,7 @@ locals {
       file       = "minecraft-runner.tf"
       tier       = "standard"
       area       = "minecraft"
-      backup     = "weekly"
+      backup     = "none"
       flags      = []
       purpose    = "GitHub Actions runner for cpitzi/minecraft-builds (label minecraft): Chunker conversions checked on a Bedrock Dedicated Server, releases to pub.lan/minecraft. NAS mounts attached by the kalmia mount hook. Provisioned by minecraft-runner.yml (#293)."
       address    = "192.168.139.3 (static, below the DHCP pool)"
@@ -344,7 +344,7 @@ locals {
       file       = "minecraft-runner.tf"
       tier       = "standard"
       area       = "minecraft"
-      backup     = "weekly"
+      backup     = "none"
       flags      = []
       purpose    = "second GitHub Actions runner for cpitzi/minecraft-builds (label minecraft), same shape and mounts as CT 124, so a release on one runner leaves the other for PR canaries. NAS mounts attached by the kalmia mount hook. Provisioned by minecraft-runner.yml (#318)."
       address    = "192.168.139.23 (static, in the DHCP pool, with a Firewalla reservation)"
@@ -359,7 +359,7 @@ locals {
       file       = "minecraft-runner.tf"
       tier       = "standard"
       area       = "minecraft"
-      backup     = "weekly"
+      backup     = "none"
       flags      = []
       purpose    = "third GitHub Actions runner for cpitzi/minecraft-builds (label minecraft), same shape and mounts as CT 124 and 126, on pve3 so runner capacity is not all on pve4. NAS mounts attached by the kalmia mount hook. Provisioned by minecraft-runner.yml (#320)."
       address    = "192.168.139.26 (static, in the DHCP pool, with a Firewalla reservation)"

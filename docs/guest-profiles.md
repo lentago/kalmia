@@ -179,7 +179,7 @@ Baseline for every LXC class unless a class says otherwise:
 | Mount points | hook-attached, per the guest's mount map | [README § Bind mounts](../terraform/README.md#bind-mounts--the-mount-hook) |
 | `tags` | `class-ci-runner`, `kalmia` | |
 | Node | pve4, with at least one minecraft runner on another node (127 on pve3) | One node down mustn't take every runner of a label |
-| Backups | **decision:** exclude from `guests-weekly` | Rebuildable from template + playbook; job state lives in GitHub and on the NAS |
+| Backups | excluded from `guests-weekly`, except 115 (#377) | Rebuildable from template + playbook; job state lives in GitHub and on the NAS. 115, the apply runner, stays in: a restore beats a rebuild |
 
 ### Agent worker LXC — 110 – 112, 116, 117 (claytonia)
 
@@ -194,7 +194,7 @@ PR for this doc lists the pool's gaps for filing there.
 | Mount points | `mp0` = `/mnt/neptune-lentago/claude-jobs` → `/srv/jobs`, rw, root@pam-attached | The job queue lives on the NAS |
 | `tags` | `class-agent-worker`, `claytonia` | |
 | Node | pve4 (claytonia's `node_name`) | |
-| Backups | **decision:** exclude from `guests-weekly` (a kalmia job) | Rebuildable from the image; state is on the NAS |
+| Backups | excluded from `guests-weekly` (a kalmia job, #377) | Rebuildable from the image; state is on the NAS |
 
 ### Service LXC — 105, 113, 114, 118, 125, 128
 
@@ -234,14 +234,17 @@ write to `neptune`, in snapshot mode with zstd.
 |---|---|---|---|
 | `haos-4h` | every 4 h | last 12, daily 7, weekly 4, monthly 3 | Appliance (100) |
 | `workstation-daily` | 02:00 | daily 7, weekly 4, monthly 3 | Primary workstation (102) |
-| `guests-weekly` | Sun 03:00 | weekly 4, monthly 3 | `all` minus `exclude`: the parked workstation (104), testbeds, services, cluster nodes, **and today also every CI runner and agent worker** |
+| `guests-weekly` | Sun 03:00 | weekly 4, monthly 3 | `all` minus `exclude`: the parked workstation (104), testbeds, services, cluster nodes and the apply runner (115) |
 
-**Proposed (decision needed):** add the CI runners (115, 123, 124, 126, 127)
-and agent workers (110 – 112, 116, 117) to `guests-weekly`'s `exclude`. They
-are rebuildable from a template plus a playbook (or the forge image), and keep
-their state in GitHub and on the NAS. That is ten weekly dumps, of 224 GiB of
-provisioned rootfs, that restore nothing a rebuild doesn't. `all` + `exclude` stays the
-pairing, so a new guest is backed up by default.
+**Decided (#377, 2026-11-28):** `guests-weekly`'s `exclude` holds the CI
+runners other than 115 (123, 124, 126, 127) and the agent workers (110 – 112,
+116, 117), besides 100 and 102. They are rebuildable from a template plus a
+playbook (or the forge image), and keep their state in GitHub and on the NAS.
+CT 115, the apply runner, stays in: a restore beats a rebuild. `all` +
+`exclude` stays the pairing, so a new guest is backed up by default.
+
+Existing dumps of the excluded guests don't age out on their own (vzdump
+prunes only the guests it backs up): the operator prunes them from `neptune` by hand.
 
 ### Node placement and affinity
 
@@ -389,12 +392,12 @@ read as words in the tree.
 | 118 | brasenia | service | kalmia | standard | home | weekly | |
 | 119, 122 | k3s-1, k3s-2 | k8s-node | kalmia | standard | k8s | weekly | |
 | 120, 121 | xubuntu-test, fedora-xfce-test | testbed | kalmia | disposable | dev | weekly | |
-| 123 | pe-publish | ci-runner | kalmia | standard | publishing | weekly | |
-| 124, 126, 127 | minecraft-runner{,-2,-3} | ci-runner | kalmia | standard | minecraft | weekly | |
+| 123 | pe-publish | ci-runner | kalmia | standard | publishing | none | |
+| 124, 126, 127 | minecraft-runner{,-2,-3} | ci-runner | kalmia | standard | minecraft | none | |
 | 125 | minecraft-lan | service | kalmia | standard | minecraft | weekly | |
 | 128 | kiosk-sim | service | kalmia | disposable | home | weekly | |
 | 129 | android-bench | testbed | kalmia | disposable | dev | weekly | |
-| 110 – 112, 116, 117 | claude-runner{,-2 … -5} | agent-worker | claytonia | standard | agents | weekly | |
+| 110 – 112, 116, 117 | claude-runner{,-2 … -5} | agent-worker | claytonia | standard | agents | none | |
 
 - **CT 129 `android-bench`** is in none of ADR-0007's classes. It is a
   disposable bench, so it carries `class-testbed` on purpose, although the
@@ -407,8 +410,9 @@ read as words in the tree.
   `pristine` each rollback strips their tags and the next plan re-adds them.
 - **The claytonia workers** get their tags from lentago/claytonia
   (claytonia#254). kalmia's token can't touch the `claytonia` pool's guests.
-- If the runner backup exclusion lands (#377), `backup-none` replaces `weekly`
-  on 110 – 112, 116, 117 and 123 – 127, in the same PR as the job change.
+- **`backup-none`** marks the guests `guests-weekly` excludes (#377): 123,
+  124, 126, 127 here, and 110 – 112, 116, 117 from claytonia#254. CT 115 stays
+  `backup-weekly`.
 
 **Order.** Terraform lists each guest's tags as class, owner, tier, area,
 backup, flags. bpg/proxmox v0.115.0 sorts tags before it writes them and
