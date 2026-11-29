@@ -46,9 +46,9 @@ Codification starts with #370 (profiles as `locals`, plan shows no changes).
 | 102 | decision needed | balloon: keep `balloon=0` or turn on the device with `floating = 16384` | #371 |
 | 100, 102, 104 | codify-only | `vga`, `hotplug` | #371, #372 |
 | every kalmia CT | change | class `tags` | #384 (from #373, #374, #375) |
-| CI runners | change | `cpuunits` = 50 | #373 (closed) |
+| CI runners | change | `cpuunits` = 50 | #373 (PR #386) |
 | services, k3s nodes | codify-only | `cpuunits` = 100 | #374, #375 |
-| 115, 119, 122 | codify-only | MAC pin (value needed for 119, 122) | #373 (115, closed), #375 (119, 122) |
+| 115, 119, 122 | codify-only | MAC pin (value needed for 119, 122) | #373 (115, PR #386), #375 (119, 122) |
 | 119, 122 | decision needed | stable addressing (DHCP today) | #376 |
 | 105, 113, 115 | decision needed | verify the Firewalla reservation for an in-pool static IP | #350 (outside Terraform) |
 | 118 | change | add the missing Firewalla reservation | #350 (outside Terraform) |
