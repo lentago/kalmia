@@ -96,7 +96,7 @@ jobs:
           and the Caddyfile should render valid output (watch whitespace and
           trim_blocks effects), handlers should restart what changed, and
           paths on pub.lan (the NAS web share) should match the docs.
-        - **CI and docs**: workflow changes must keep the five required checks
+        - **CI and docs**: workflow changes must keep the six required checks
           (`gate`, `ansible-lint`, `shellcheck / shellcheck`,
           `docs-check / docs-check`, `tf-lint / tf-lint`) able to run on every
           PR, and relative markdown links in docs must resolve. Flag stale
