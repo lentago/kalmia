@@ -50,6 +50,13 @@ Codification starts with #370 (profiles as `locals`, plan shows no changes).
 | services, k3s nodes | codify-only | `cpuunits` = 100 | #374, #375 |
 | 115, 119, 122 | codify-only | MAC pin (value needed for 119, 122) | #373 (115, PR #386), #375 (119, 122) |
 | 119, 122 | decision needed | stable addressing (DHCP today) | #376 |
+| 100 (appliance) | change | resource pool `home` (membership only, no guest diff) | #387 |
+| 102, 104 (workstation) | change | resource pool `dev` | #387 |
+| 120, 121 (testbed) | change | resource pool `dev` | #387 |
+| CI runners | change | resource pool `ci` | #387 |
+| services | change | resource pool by area: 105, 113, 114 `platform`; 118, 128 `home`; 125 `minecraft` | #387 |
+| 119, 122 (k8s node) | change | resource pool `k8s` | #387 |
+| 110 – 112, 116, 117 (agent worker) | none | resource pool `claytonia` (unchanged, claytonia-owned) | lentago/claytonia |
 | 105, 113, 115 | decision needed | verify the Firewalla reservation for an in-pool static IP | #350 (outside Terraform) |
 | 118 | change | add the missing Firewalla reservation | #350 (outside Terraform) |
 | CI runners, agent workers | decision needed | exclude from `guests-weekly` | #377 |
