@@ -334,7 +334,7 @@ locals {
       file       = "pm-publish.tf"
       tier       = "standard"
       area       = "publishing"
-      backup     = "weekly"
+      backup     = "none"
       flags      = []
       purpose    = "GitHub Actions runner for cpitzi/personal-matters (label pm-publish): builds the wiki into pub.lan/personal. NAS mount attached by the kalmia mount hook (#391). Provisioned by pm-publish.yml."
       address    = "DHCP"

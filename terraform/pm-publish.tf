@@ -36,6 +36,7 @@ resource "proxmox_virtual_environment_container" "pm_publish" {
 
   cpu {
     cores = 2
+    units = local.guest_profiles.ci_runner.cpu_units
   }
 
   memory {
