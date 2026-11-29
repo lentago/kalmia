@@ -151,7 +151,7 @@ Home-Claude-managed on the on-prem cluster (pve5), outside this repo's CI.
 
 ## CI
 
-Five checks are merge-blocking (marked **required** below); see Workflow.
+Six checks are merge-blocking (marked **required** below); see Workflow.
 
 - **Ansible Lint** (`.github/workflows/ansible-lint.yml`): `--syntax-check` +
   `ansible-lint` on every non-draft PR. **required** (`ansible-lint`)
@@ -174,6 +174,10 @@ Five checks are merge-blocking (marked **required** below); see Workflow.
   (`tests/pe-publish-job-guard.sh`), once per instance of the role:
   pe-publish (LXC 123) and pm-publish (LXC 130, `vars/pm_publish.yml`). Path-filtered to the role, so never
   required.
+- **agent-pr-gate** (`.github/workflows/agent-pr-gate.yml`): holds a PR opened
+  by the bullpen runner App until a human with write access approves its
+  current head; passes every other PR at once. **required**
+  (`agent-pr-gate / agent-pr-gate`)
 - **Claude** workflows: `@claude` responder + (manual) PR review. Not required.
 
 ## Workflow
@@ -181,9 +185,9 @@ Five checks are merge-blocking (marked **required** below); see Workflow.
 PR workflow + auto-merge arming is fleet-wide; see `~/repos/CLAUDE.md`. Work on
 the branch created for the issue. The branch ruleset gates on PR + squash-merge
 (squash is the only permitted merge method; zero required approvals) **and on
-five required status checks** — `gate`, `ansible-lint`, `shellcheck / shellcheck`,
-`docs-check / docs-check` and `tf-lint / tf-lint`. They are merge-blocking, not
-advisory: a red check holds the PR. Branches must also be up to date with `main`
+six required status checks** — `gate`, `ansible-lint`, `shellcheck / shellcheck`,
+`docs-check / docs-check`, `tf-lint / tf-lint` and `agent-pr-gate / agent-pr-gate`.
+They are merge-blocking, not advisory: a red check holds the PR. Branches must also be up to date with `main`
 to merge (`strict_required_status_checks_policy` is true), so once another PR
 lands, an armed PR waits until its branch is updated (`gh pr update-branch <N>`)
 — auto-merge does not do that itself. The setting is owned by the `.github`
