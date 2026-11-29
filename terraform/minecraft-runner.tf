@@ -65,8 +65,9 @@ resource "proxmox_virtual_environment_container" "minecraft_runner" {
   network_interface {
     name   = "eth0"
     bridge = "vmbr0"
-    # Pinned so a rebuild keeps its Firewalla device identity (a new MAC
-    # starts in Device Access Protection `learning`, WAN-blocked).
+    # Pinned so a rebuild keeps its Firewalla device identity (a new MAC is
+    # a new device to the Firewalla, which classifies it afresh; see
+    # README.md, Firewalla gotcha).
     mac_address = "BC:24:11:7F:FF:0A"
   }
 
@@ -160,7 +161,7 @@ resource "proxmox_virtual_environment_container" "minecraft_runner_2" {
   network_interface {
     name   = "eth0"
     bridge = "vmbr0"
-    # Pinned, as for 124: the Firewalla approval and DHCP reservation follow the MAC.
+    # Pinned, as for 124: the Firewalla device identity and DHCP reservation follow the MAC.
     mac_address = "BC:24:11:6A:2C:91"
   }
 
@@ -252,7 +253,7 @@ resource "proxmox_virtual_environment_container" "minecraft_runner_3" {
   network_interface {
     name   = "eth0"
     bridge = "vmbr0"
-    # Pinned, as for 124 and 126: the Firewalla approval and DHCP reservation follow the MAC.
+    # Pinned, as for 124 and 126: the Firewalla device identity and DHCP reservation follow the MAC.
     mac_address = "BC:24:11:3D:7E:52"
   }
 

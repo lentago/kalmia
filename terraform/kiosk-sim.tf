@@ -41,8 +41,8 @@ resource "proxmox_virtual_environment_container" "kiosk_sim" {
   network_interface {
     name   = "eth0"
     bridge = "vmbr0"
-    # Pinned so a rebuild keeps its Firewalla device identity, quarantine
-    # approval and reservation (a new MAC starts quarantined, WAN-blocked).
+    # Pinned so a rebuild keeps its Firewalla device identity and reservation.
+    # New-device quarantine is off, so a new MAC reaches the internet at once.
     mac_address = "BC:24:11:6D:41:A7"
   }
 

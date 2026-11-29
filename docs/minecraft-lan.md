@@ -133,10 +133,13 @@ themselves, so when they move to a new Bedrock release:
    (see [`docs/pve-host.md`](pve-host.md)).
 2. **Guest and mount:** merged `terraform/minecraft-lan.tf` creates the CT and
    the apply attaches the mount. Check from pve4: `pct exec 125 -- findmnt -t cifs`.
-3. **Firewalla:** a new MAC starts WAN-blocked until it's approved in the
-   Firewalla app. Approve it before provisioning: the play installs packages,
-   and the server needs Xbox Live. The MAC is pinned in Terraform, so a rebuild
-   keeps the approval.
+3. **Firewalla:** new-device quarantine is off (checked 2026-11-29), so a new
+   MAC reaches the internet at once and needs no approval before provisioning
+   (the play installs packages, and the server needs Xbox Live). The MAC is
+   pinned in Terraform, so a rebuild keeps the guest's Firewalla device identity
+   and any DHCP reservation for it. If quarantine is turned back on, a new MAC
+   starts in group 45 `Quarantine` (no internet) until approved in the Firewalla
+   app.
 4. **Provision**, on the container:
 
    ```bash

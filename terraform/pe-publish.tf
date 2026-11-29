@@ -57,8 +57,9 @@ resource "proxmox_virtual_environment_container" "pe_publish" {
   network_interface {
     name   = "eth0"
     bridge = "vmbr0"
-    # Pinned so a rebuild keeps its Firewalla device identity (a new MAC
-    # starts in Device Access Protection `learning`, WAN-blocked).
+    # Pinned so a rebuild keeps its Firewalla device identity (a new MAC is
+    # a new device to the Firewalla, which classifies it afresh; see
+    # README.md, Firewalla gotcha).
     mac_address = "BC:24:11:50:FB:34"
   }
 
