@@ -73,6 +73,7 @@ locals {
       unprivileged     = true
       start_on_boot    = true
       features_nesting = true
+      cpu_units        = 50 # batch jobs yield to services, k3s and HAOS (#373)
       tags             = ["class-ci-runner", "kalmia"]
     }
 

@@ -46,9 +46,9 @@ Codification starts with #370 (profiles as `locals`, plan shows no changes).
 | 102 | decision needed | balloon: keep `balloon=0` or turn on the device with `floating = 16384` | #371 |
 | 100, 102, 104 | codify-only | `vga`, `hotplug` | #371, #372 |
 | every kalmia CT | change | class `tags` | #384 (from #373, #374, #375) |
-| CI runners | change | `cpuunits` = 50 | #373 |
+| CI runners | change | `cpuunits` = 50 | #373 (PR #386) |
 | services, k3s nodes | codify-only | `cpuunits` = 100 | #374, #375 |
-| 115, 119, 122 | codify-only | MAC pin (value needed) | #373 (115), #375 (119, 122) |
+| 115, 119, 122 | codify-only | MAC pin (value needed for 119, 122) | #373 (115, PR #386), #375 (119, 122) |
 | 119, 122 | decision needed | stable addressing (DHCP today) | #376 |
 | 100 (appliance) | change | resource pool `home` (membership only, no guest diff) | #387 |
 | 102, 104 (workstation) | change | resource pool `dev` | #387 |
@@ -265,7 +265,7 @@ Every gap here lands with #358's re-taken `pristine`.
 | `features` | `nesting=1` | `nesting=1` | `nesting=1` | none |
 | Cores | 2 | 2 | 2 | none |
 | `cpulimit` | `0` | default `0` | 0 (PVE default) | none |
-| `cpuunits` | unset (100) | unset (computed: drift invisible) | 50 | change |
+| `cpuunits` | unset (100) | `cpu_units = 50` (`ci_runner` profile) | 50 | change (#373) |
 | Memory | 2048 | 2048 | 2048 | none |
 | Swap | 512 | 512 | 512 | none |
 | Rootfs size | 20G | 20 | 20G | none |
@@ -276,7 +276,7 @@ Every gap here lands with #358's re-taken `pristine`.
 | `protection` | `0` | unset (`false`) | 0 (PVE default) | none |
 | `tags` | none | `guest_tags` (#384) | `class-ci-runner;kalmia` + tier, area, backup, flags | change (#384) |
 | Addressing | static .15, in the DHCP pool | `.15/24` | static + Firewalla reservation | decision needed (verify reservation, #350) |
-| MAC | (stripped from the inventory) | unset (computed) | pinned | codify-only (value needed) |
+| MAC | `BC:24:11:8E:DD:2D` (`pct config 115`, 2026-11-28) | `BC:24:11:8E:DD:2D` | pinned | codify-only (#373) |
 | Node | pve4 | pve4 | pve4 | none |
 | Backup job | guests-weekly (`all`) | guests-weekly (`all = true`) | excluded (proposal) | decision needed |
 
@@ -290,7 +290,7 @@ Moved here from *Service* (see the profiles doc).
 | `features` | `nesting=1` | `nesting=1` | `nesting=1` | none |
 | Cores | 2 | 2 | 2 | none |
 | `cpulimit` | `0` | default `0` | 0 (PVE default) | none |
-| `cpuunits` | unset (100) | unset (computed: drift invisible) | 50 | change |
+| `cpuunits` | unset (100) | `cpu_units = 50` (`ci_runner` profile) | 50 | change (#373) |
 | Memory | 1024 | 1024 | 1024 | none |
 | Swap | 512 | 512 | 512 | none |
 | Rootfs size | 8G | 8 | 8G | none |
@@ -313,7 +313,7 @@ Moved here from *Service* (see the profiles doc).
 | `features` | `nesting=1` | `nesting=1` | `nesting=1` | none |
 | Cores | 4 | 4 | 4 | none |
 | `cpulimit` | `0` | default `0` | 0 (PVE default) | none |
-| `cpuunits` | unset (100) | unset (computed: drift invisible) | 50 | change |
+| `cpuunits` | unset (100) | `cpu_units = 50` (`ci_runner` profile) | 50 | change (#373) |
 | Memory | 10240 | 10240 | 10240 | none |
 | Swap | 1024 | 1024 | 1024 | none |
 | Rootfs size | 32G | 32 | 32G | none |
@@ -336,7 +336,7 @@ Moved here from *Service* (see the profiles doc).
 | `features` | `nesting=1` | `nesting=1` | `nesting=1` | none |
 | Cores | 4 | 4 | 4 | none |
 | `cpulimit` | `0` | default `0` | 0 (PVE default) | none |
-| `cpuunits` | unset (100) | unset (computed: drift invisible) | 50 | change |
+| `cpuunits` | unset (100) | `cpu_units = 50` (`ci_runner` profile) | 50 | change (#373) |
 | Memory | 10240 | 10240 | 10240 | none |
 | Swap | 1024 | 1024 | 1024 | none |
 | Rootfs size | 32G | 32 | 32G | none |
@@ -359,7 +359,7 @@ Moved here from *Service* (see the profiles doc).
 | `features` | `nesting=1` | `nesting=1` | `nesting=1` | none |
 | Cores | 4 | 4 | 4 | none |
 | `cpulimit` | `0` | default `0` | 0 (PVE default) | none |
-| `cpuunits` | unset (100) | unset (computed: drift invisible) | 50 | change |
+| `cpuunits` | unset (100) | `cpu_units = 50` (`ci_runner` profile) | 50 | change (#373) |
 | Memory | 10240 | 10240 | 10240 | none |
 | Swap | 1024 | 1024 | 1024 | none |
 | Rootfs size | 32G | 32 | 32G | none |
