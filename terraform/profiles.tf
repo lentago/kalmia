@@ -30,7 +30,10 @@ locals {
       disk          = { iothread = true, discard = "on", ssd = true }
       nic_firewall  = true
       os_type       = "l26"
+      protection    = true
       tags          = ["class-workstation", "kalmia"]
+      hotplug       = "network,disk,usb"
+      vga_type      = "std"
     }
 
     # VM 100 haos
@@ -74,6 +77,7 @@ locals {
       unprivileged     = true
       start_on_boot    = true
       features_nesting = true
+      cpu_units        = 50 # batch jobs yield to services, k3s and HAOS (#373)
       tags             = ["class-ci-runner", "kalmia"]
     }
 
@@ -315,7 +319,7 @@ locals {
       file       = "pe-publish.tf"
       tier       = "standard"
       area       = "publishing"
-      backup     = "weekly"
+      backup     = "none"
       flags      = []
       purpose    = "GitHub Actions runner for cpitzi/professional-endeavors (label pe-publish): builds the wiki into pub.lan/wiki and renews its brasenia panes. NAS mounts attached by the kalmia mount hook (#190). Provisioned by pe-publish.yml."
       address    = "192.168.139.5 (static, below the DHCP pool)"
@@ -345,7 +349,7 @@ locals {
       file       = "minecraft-runner.tf"
       tier       = "standard"
       area       = "minecraft"
-      backup     = "weekly"
+      backup     = "none"
       flags      = []
       purpose    = "GitHub Actions runner for cpitzi/minecraft-builds (label minecraft): Chunker conversions checked on a Bedrock Dedicated Server, releases to pub.lan/minecraft. NAS mounts attached by the kalmia mount hook. Provisioned by minecraft-runner.yml (#293)."
       address    = "192.168.139.3 (static, below the DHCP pool)"
@@ -360,7 +364,7 @@ locals {
       file       = "minecraft-runner.tf"
       tier       = "standard"
       area       = "minecraft"
-      backup     = "weekly"
+      backup     = "none"
       flags      = []
       purpose    = "second GitHub Actions runner for cpitzi/minecraft-builds (label minecraft), same shape and mounts as CT 124, so a release on one runner leaves the other for PR canaries. NAS mounts attached by the kalmia mount hook. Provisioned by minecraft-runner.yml (#318)."
       address    = "192.168.139.23 (static, in the DHCP pool, with a Firewalla reservation)"
@@ -375,7 +379,7 @@ locals {
       file       = "minecraft-runner.tf"
       tier       = "standard"
       area       = "minecraft"
-      backup     = "weekly"
+      backup     = "none"
       flags      = []
       purpose    = "third GitHub Actions runner for cpitzi/minecraft-builds (label minecraft), same shape and mounts as CT 124 and 126, on pve3 so runner capacity is not all on pve4. NAS mounts attached by the kalmia mount hook. Provisioned by minecraft-runner.yml (#320)."
       address    = "192.168.139.26 (static, in the DHCP pool, with a Firewalla reservation)"
@@ -411,21 +415,6 @@ locals {
       address    = "192.168.139.48 (static, in the DHCP pool, with a Firewalla reservation)"
       restart    = "disposable: reboot or rebuild freely; the product's playbook restores the contents"
       docs       = "`terraform/kiosk-sim.tf`"
-      backup_job = null
-    }
-    android_bench = {
-      name       = "android-bench"
-      class      = "testbed"
-      vm         = false
-      file       = "android-bench.tf"
-      tier       = "disposable"
-      area       = "dev"
-      backup     = "weekly"
-      flags      = []
-      purpose    = "disposable bench for one headless Android emulator, for the SMS spikes lentago/epigaea#607 and #608. /dev/kvm is passed through by hand as root@pam (dev0); see terraform/android-bench.tf. Retire when the spikes report (#381)."
-      address    = "DHCP"
-      restart    = "disposable: reboot or rebuild freely. A rebuild comes back without dev0, so re-run the root@pam `pct set 129 --dev0 /dev/kvm` from `terraform/android-bench.tf`"
-      docs       = "`terraform/android-bench.tf`; #379, #381"
       backup_job = null
     }
   }

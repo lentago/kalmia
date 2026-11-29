@@ -241,7 +241,7 @@ table below — `docker`, `code`, the CLI utilities — should all be on your
 | `claude_transcripts` | Hosts in `claude_transcripts_hosts` (xubuntu-ws, ThinkPad, fedora-ws, Chromebook): betula's Claude Code transcript client from a pinned commit, its managed-settings hook drop-in, and a 15-minute `sync --all` timer. The env file with the Loki token is placed by hand; see [`docs/claude-transcripts.md`](docs/claude-transcripts.md) |
 | `gnome_extensions` | GNOME Shell extensions from extensions.gnome.org, enabled and configured per profile (Dash to Panel on `ubuntu_laptop`; skipped elsewhere) |
 | `shell` | marker-managed `.bashrc` block + Starship config + the `pull-all` / `clean-all` / `gh-issue` / `standing` / `director` helpers + the Lentago Director's `/em` skill |
-| `repos` | GitHub CLI + clone your personal and org repos into `~/repos/<owner>/<name>` (on by default) |
+| `repos` | GitHub CLI + clone your personal and org repos into `~/repos/<owner>/<name>` (on by default); between plays, `pull-all` clones any that appeared since |
 
 ## Status
 

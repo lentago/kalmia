@@ -65,7 +65,7 @@ fixes the rule, and the gap table holds each guest's number.
 | Cores / sockets | 1 socket, cores sized per guest (102: 6, 104: 4), at most the node's 6 cores | pve5 is a single-socket, non-SMT i5-8500T; one socket keeps the guest topology true to the host (#286, #356) |
 | NUMA | off (PVE default) | Single-socket host; NUMA is only needed for CPU/memory hotplug, which this class doesn't use |
 | Memory | sized per guest (102: 16 GiB, 104: 8 GiB), counted in full in the node budget | A workstation's working set is the whole allocation; the pve5 budget (below) assumes it is resident |
-| Balloon | `floating` = `dedicated` (balloon device present, never inflated) | The same behaviour as PVE's default (no `balloon` line), but visible to Terraform, which reads "unset" and `balloon=0` alike as `floating = 0`. The device reports guest-side usage to PVE. **Pending exception:** 102 keeps its live `balloon=0` until #371 decides between keeping it (a live-only field, invisible to Terraform) and adopting this target |
+| Balloon | `floating` = `dedicated` (balloon device present, never inflated) | The same behaviour as PVE's default (no `balloon` line), but visible to Terraform, which reads "unset" and `balloon=0` alike as `floating = 0`. The device reports guest-side usage to PVE. 102 ran with `balloon=0` (device off) until #371 adopted this target for it (option (b), 2026-11-28); on 102 the change stays pending until its next cold restart, because the balloon device can't be hotplugged |
 | Machine | `q35` | PCIe topology; what both guests were installed on |
 | BIOS | SeaBIOS (PVE default) | Both are installed BIOS-boot. Moving to OVMF needs an EFI disk and a bootloader change and buys a desktop nothing |
 | `scsihw` | `virtio-scsi-single` | One controller per disk, which `iothread` needs |
@@ -179,7 +179,7 @@ Baseline for every LXC class unless a class says otherwise:
 | Mount points | hook-attached, per the guest's mount map | [README § Bind mounts](../terraform/README.md#bind-mounts--the-mount-hook) |
 | `tags` | `class-ci-runner`, `kalmia` | |
 | Node | pve4, with at least one minecraft runner on another node (127 on pve3) | One node down mustn't take every runner of a label |
-| Backups | **decision:** exclude from `guests-weekly` | Rebuildable from template + playbook; job state lives in GitHub and on the NAS |
+| Backups | excluded from `guests-weekly`, except 115 (#377) | Rebuildable from template + playbook; job state lives in GitHub and on the NAS. 115, the apply runner, stays in: a restore beats a rebuild |
 
 ### Agent worker LXC — 110 – 112, 116, 117 (claytonia)
 
@@ -194,7 +194,7 @@ PR for this doc lists the pool's gaps for filing there.
 | Mount points | `mp0` = `/mnt/neptune-lentago/claude-jobs` → `/srv/jobs`, rw, root@pam-attached | The job queue lives on the NAS |
 | `tags` | `class-agent-worker`, `claytonia` | |
 | Node | pve4 (claytonia's `node_name`) | |
-| Backups | **decision:** exclude from `guests-weekly` (a kalmia job) | Rebuildable from the image; state is on the NAS |
+| Backups | excluded from `guests-weekly` (a kalmia job, #377) | Rebuildable from the image; state is on the NAS |
 
 ### Service LXC — 105, 113, 114, 118, 125, 128
 
@@ -234,14 +234,17 @@ write to `neptune`, in snapshot mode with zstd.
 |---|---|---|---|
 | `haos-4h` | every 4 h | last 12, daily 7, weekly 4, monthly 3 | Appliance (100) |
 | `workstation-daily` | 02:00 | daily 7, weekly 4, monthly 3 | Primary workstation (102) |
-| `guests-weekly` | Sun 03:00 | weekly 4, monthly 3 | `all` minus `exclude`: the parked workstation (104), testbeds, services, cluster nodes, **and today also every CI runner and agent worker** |
+| `guests-weekly` | Sun 03:00 | weekly 4, monthly 3 | `all` minus `exclude`: the parked workstation (104), testbeds, services, cluster nodes and the apply runner (115) |
 
-**Proposed (decision needed):** add the CI runners (115, 123, 124, 126, 127,
-130) and agent workers (110 – 112, 116, 117) to `guests-weekly`'s `exclude`. They
-are rebuildable from a template plus a playbook (or the forge image), and keep
-their state in GitHub and on the NAS. That is eleven weekly dumps, of 232 GiB of
-provisioned rootfs, that restore nothing a rebuild doesn't. `all` + `exclude` stays the
-pairing, so a new guest is backed up by default.
+**Decided (#377, 2026-11-28):** `guests-weekly`'s `exclude` holds the CI
+runners other than 115 (123, 124, 126, 127, 130) and the agent workers (110 – 112,
+116, 117), besides 100 and 102. They are rebuildable from a template plus a
+playbook (or the forge image), and keep their state in GitHub and on the NAS.
+CT 115, the apply runner, stays in: a restore beats a rebuild. `all` +
+`exclude` stays the pairing, so a new guest is backed up by default.
+
+Existing dumps of the excluded guests don't age out on their own (vzdump
+prunes only the guests it backs up): the operator prunes them from `neptune` by hand.
 
 ### Node placement and affinity
 
@@ -279,9 +282,6 @@ Proposed rules:
    testbed pair}, never both. `vms.tf` already says so for 104.
 2. **LXC caps ≤ 2× RAM per node** (proposal). pve4 is at 1.95×, so a new pve4
    LXC needs a move or a resize first.
-   One exception, on purpose and temporary: CT 129 `android-bench` (6 GiB,
-   #379), a disposable bench that is not in the table above, takes pve4 to
-   66.5 GiB (2.14×) until it is retired (#381).
 
 **Thin pools.** Figures are from #366. **All ceilings below are proposals
 pending #366's trim experiment** (`fstrim` in xubuntu-ws, then re-measure pve5
@@ -389,18 +389,13 @@ read as words in the tree.
 | 118 | brasenia | service | kalmia | standard | home | weekly | |
 | 119, 122 | k3s-1, k3s-2 | k8s-node | kalmia | standard | k8s | weekly | |
 | 120, 121 | xubuntu-test, fedora-xfce-test | testbed | kalmia | disposable | dev | weekly | |
-| 123 | pe-publish | ci-runner | kalmia | standard | publishing | weekly | |
-| 124, 126, 127 | minecraft-runner{,-2,-3} | ci-runner | kalmia | standard | minecraft | weekly | |
+| 123 | pe-publish | ci-runner | kalmia | standard | publishing | none | |
+| 124, 126, 127 | minecraft-runner{,-2,-3} | ci-runner | kalmia | standard | minecraft | none | |
 | 125 | minecraft-lan | service | kalmia | standard | minecraft | weekly | |
 | 128 | kiosk-sim | service | kalmia | disposable | home | weekly | |
-| 129 | android-bench | testbed | kalmia | disposable | dev | weekly | |
-| 130 | pm-publish | ci-runner | kalmia | standard | publishing | weekly | |
-| 110 – 112, 116, 117 | claude-runner{,-2 … -5} | agent-worker | claytonia | standard | agents | weekly | |
+| 130 | pm-publish | ci-runner | kalmia | standard | publishing | none | |
+| 110 – 112, 116, 117 | claude-runner{,-2 … -5} | agent-worker | claytonia | standard | agents | none | |
 
-- **CT 129 `android-bench`** is in none of ADR-0007's classes. It is a
-  disposable bench, so it carries `class-testbed` on purpose, although the
-  testbed profile above is written for VMs. Its shape stays the literals in
-  [`android-bench.tf`](../terraform/android-bench.tf).
 - **VM 102** is on its own `workstation-daily` job (`guests-weekly` excludes
   it), so it carries `backup-daily`.
 - **Testbeds 120, 121:** `qm rollback … pristine` keeps the current
@@ -408,8 +403,9 @@ read as words in the tree.
   `pristine` each rollback strips their tags and the next plan re-adds them.
 - **The claytonia workers** get their tags from lentago/claytonia
   (claytonia#254). kalmia's token can't touch the `claytonia` pool's guests.
-- If the runner backup exclusion lands (#377), `backup-none` replaces `weekly`
-  on 110 – 112, 116, 117 and 123 – 127, in the same PR as the job change.
+- **`backup-none`** marks the guests `guests-weekly` excludes (#377): 123,
+  124, 126, 127, 130 here, and 110 – 112, 116, 117 from claytonia#254. CT 115 stays
+  `backup-weekly`.
 
 **Order.** Terraform lists each guest's tags as class, owner, tier, area,
 backup, flags. bpg/proxmox v0.115.0 sorts tags before it writes them and
@@ -458,6 +454,46 @@ keeps a CT's final newline, so a CT's Notes end in `\n` (the `vm` field in
 
 `grep -l class- /etc/pve/nodes/*/{qemu-server,lxc}/*.conf` finds every
 classified guest.
+
+### Pools
+
+Resource pools group the guests by purpose in the PVE tree's **Pool View**
+(#387). Tags filter, and pools group. A guest is in at most one pool. The pools
+and their membership live in [`terraform/pools.tf`](../terraform/pools.tf).
+
+| Pool | Comment | Members |
+|---|---|---|
+| `home` | Household: Home Assistant, the wall display, the kiosk | 100 haos, 118 brasenia, 128 kiosk-sim |
+| `dev` | Workstations, testbeds and benches | 102 xubuntu-ws, 104 fedora-ws, 120 xubuntu-test, 121 fedora-xfce-test |
+| `platform` | Shared services: observability, web, automation | 105 grafana-stack, 113 n8n, 114 pub |
+| `ci` | GitHub Actions runners | 115 gha-runner, 123 pe-publish, 124 minecraft-runner, 126 minecraft-runner-2, 127 minecraft-runner-3, 130 pm-publish |
+| `k8s` | k3s cluster nodes | 119 k3s-1, 122 k3s-2 |
+| `minecraft` | The LAN Minecraft server | 125 minecraft-lan |
+| `claytonia` | (owned by lentago/claytonia) | 110 – 112, 116, 117 |
+
+**Rule.** A guest's pool comes from its `guest_meta` entry, so a new guest
+gets a pool without a choice of its own:
+
+- class `ci_runner` (the `guest_meta` key; its tag is `class-ci-runner`) goes to `ci`;
+- otherwise the pool follows `area`: `home` → `home`, `dev` → `dev`,
+  `infra` / `observability` / `web` / `automation` / `publishing` →
+  `platform`, `k8s` → `k8s`, `minecraft` → `minecraft`.
+
+The mapping has no default: a guest whose area isn't mapped (for example
+`agents`), or a `guest_meta` key with no VMID in `pools.tf`, fails the plan.
+
+**How it's applied.** Only the `proxmox_virtual_environment_pool` and
+`proxmox_pool_membership` resources are used. No VM or CT resource sets
+`pool_id`: on a container it is `ForceNew` in bpg/proxmox v0.115.0 and would
+destroy the guest. Membership is stored in `user.cfg`, not in the guest config,
+so adding it touches no guest, and it survives a snapshot rollback (120, 121).
+Backup jobs select by `all` or VMID, not by pool, so they're unaffected. The
+pool is deliberately not in the Notes: adding it would re-update every guest.
+
+**Using Pool View.** In the web UI's resource tree, switch the view selector
+(top left) from *Server View* to *Pool View*: each pool is a folder with its
+guests. `pvesh get /pools` lists the pools, and `pvesh get /pools --poolid
+<id>` lists one pool's members.
 
 ## Apply behaviour reference (bpg/proxmox v0.115.0)
 

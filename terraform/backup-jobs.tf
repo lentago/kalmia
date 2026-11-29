@@ -6,9 +6,11 @@
 # `comment` and the VMID `exclude` list were unmanaged live state until
 # provider v0.112.0 (exclude, bpg/terraform-provider-proxmox#2983) and
 # v0.115.0 (comment, #3107); both are now modelled and match jobs.cfg (#104).
-# guests-weekly's selection is `all 1` + `exclude 100,102` (everything EXCEPT
-# HAOS and xubuntu-ws, which have their own jobs) — keep the pair together. `prevent_destroy` stays on both: a
-# recreate is still a backup-policy gap, even if it no longer loses fields.
+# guests-weekly's selection is `all 1` + `exclude` (everything EXCEPT HAOS and
+# xubuntu-ws, which have their own jobs, and the rebuildable CI runners and
+# agent workers, #377) — keep the pair together. `prevent_destroy` stays on
+# both: a recreate is still a backup-policy gap, even if it no longer loses
+# fields.
 
 import {
   to = proxmox_backup_job.haos_4h
@@ -57,11 +59,21 @@ resource "proxmox_backup_job" "guests_weekly" {
   enabled  = true
   comment  = "Non-critical guests weekly auto-backup"
 
-  # All guests except VM 100 (HAOS, 4-hourly) and VM 102 (xubuntu-ws,
-  # daily). The live pairing is `all 1` + `exclude`; dropping `exclude` would
-  # silently pull both into the weekly job.
+  # All guests except:
+  #   - VM 100 (HAOS, 4-hourly) and VM 102 (xubuntu-ws, daily): own jobs.
+  #   - Agent workers 110-112, 116, 117: claytonia's guests, rebuilt from
+  #     the forge image (cleared by claytonia's owner).
+  #   - CI runners 123, 124, 126, 127: rebuilt from the template plus their
+  #     playbook; job state lives in GitHub and on the NAS (`backup-none`).
+  # CT 115 (gha-runner, the apply runner) stays in: a restore beats a
+  # rebuild there (operator decision on #377, 2026-11-28).
+  # `all = true` keeps a new guest backed up by default; dropping `exclude`
+  # would silently pull every guest above into the weekly job. `exclude` is
+  # a list, sent and read back as a comma-joined string, so keep it ascending
+  # to match the stored value. Dumps of excluded guests don't age out: the
+  # operator prunes them from `neptune` by hand.
   all     = true
-  exclude = ["100", "102"]
+  exclude = ["100", "102", "110", "111", "112", "116", "117", "123", "124", "126", "127"]
 
   mode     = "snapshot"
   compress = "zstd"
