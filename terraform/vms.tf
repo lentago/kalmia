@@ -278,6 +278,9 @@ resource "proxmox_virtual_environment_vm" "haos" {
   reboot_after_update = false
   tablet_device       = local.guest_profiles.appliance.tablet_device
   boot_order          = ["scsi0"]
+  protection          = local.guest_profiles.appliance.protection
+  tags                = local.guest_profiles.appliance.tags
+  hotplug             = local.guest_profiles.appliance.hotplug
 
   # Live-only field, not modelled by bpg/proxmox (checked at v0.115.0: the
   # API client has `localtime`, the VM resource schema does not):
@@ -312,8 +315,20 @@ resource "proxmox_virtual_environment_vm" "haos" {
     flags   = local.guest_profiles.appliance.cpu_flags
   }
 
+  # floating = dedicated keeps the balloon device present and never inflated
+  # (the live behaviour), visible to Terraform instead of reading as 0.
   memory {
     dedicated = 8192
+    floating  = 8192
+  }
+
+  # First guest started on pve3 after a node boot, ahead of CT 127.
+  startup {
+    order = local.guest_profiles.appliance.startup_order
+  }
+
+  vga {
+    type = local.guest_profiles.appliance.vga_type
   }
 
   efi_disk {
