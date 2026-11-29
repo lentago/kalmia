@@ -33,6 +33,7 @@ resource "proxmox_virtual_environment_container" "n8n" {
 
   cpu {
     cores = 2
+    units = local.guest_profiles.service.cpu_units
   }
 
   memory {
@@ -110,6 +111,7 @@ resource "proxmox_virtual_environment_container" "pub" {
 
   cpu {
     cores = 2
+    units = local.guest_profiles.service.cpu_units
   }
 
   memory {
@@ -203,6 +205,7 @@ resource "proxmox_virtual_environment_container" "grafana_stack" {
 
   cpu {
     cores = 2
+    units = local.guest_profiles.service.cpu_units
   }
 
   memory {
@@ -298,6 +301,7 @@ resource "proxmox_virtual_environment_container" "brasenia" {
 
   cpu {
     cores = 4
+    units = local.guest_profiles.service.cpu_units
   }
 
   memory {

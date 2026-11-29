@@ -32,6 +32,7 @@ resource "proxmox_virtual_environment_container" "minecraft_lan" {
 
   cpu {
     cores = 2
+    units = local.guest_profiles.service.cpu_units
   }
 
   memory {

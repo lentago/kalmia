@@ -47,7 +47,8 @@ Codification starts with #370 (profiles as `locals`, plan shows no changes).
 | 100, 102, 104 | codify-only | `vga`, `hotplug` | #371, #372 |
 | every kalmia CT | change | class `tags` | #384 (from #373, #374, #375) |
 | CI runners | change | `cpuunits` = 50 | #373 (PR #386) |
-| services, k3s nodes | codify-only | `cpuunits` = 100 | #374, #375 |
+| services | codify-only | `cpuunits` = 100 | #374 |
+| k3s nodes | codify-only | `cpuunits` = 100 | #375 |
 | 115, 119, 122 | codify-only | MAC pin | #373 (115, PR #386), #375 (119, 122) |
 | 100 (appliance) | change | resource pool `home` (membership only, no guest diff) | #387 |
 | 102, 104 (workstation) | change | resource pool `dev` | #387 |
@@ -383,7 +384,7 @@ Moved here from *Service* (see the profiles doc).
 | `features` | `nesting=1` | `nesting=1` | `nesting=1` | none |
 | Cores | 2 | 2 | 2 | none |
 | `cpulimit` | unset (0) | default `0` | 0 (PVE default) | none |
-| `cpuunits` | unset (100) | unset (computed: drift invisible) | 100 (PVE default, explicit) | codify-only |
+| `cpuunits` | unset (100) | `cpu_units = 100` (`service` profile) | 100 (PVE default, explicit) | codify-only (#374) |
 | Memory | 2048 | 2048 | 2048 | none |
 | Swap | 512 | 512 | 512 | none |
 | Rootfs size | 20G | 20 | 20G | none |
@@ -406,7 +407,7 @@ Moved here from *Service* (see the profiles doc).
 | `features` | `nesting=1,keyctl=1` | `nesting=1,keyctl=1` | `nesting=1,keyctl=1` | none |
 | Cores | 2 | 2 | 2 | none |
 | `cpulimit` | unset (0) | default `0` | 0 (PVE default) | none |
-| `cpuunits` | unset (100) | unset (computed: drift invisible) | 100 (PVE default, explicit) | codify-only |
+| `cpuunits` | unset (100) | `cpu_units = 100` (`service` profile) | 100 (PVE default, explicit) | codify-only (#374) |
 | Memory | 2048 | 2048 | 2048 | none |
 | Swap | 512 | 512 | 512 | none |
 | Rootfs size | 12G | 12 | 12G | none |
@@ -429,7 +430,7 @@ Moved here from *Service* (see the profiles doc).
 | `features` | `nesting=1` | `nesting=1` | `nesting=1` | none |
 | Cores | 2 | 2 | 2 | none |
 | `cpulimit` | unset (0) | default `0` | 0 (PVE default) | none |
-| `cpuunits` | unset (100) | unset (computed: drift invisible) | 100 (PVE default, explicit) | codify-only |
+| `cpuunits` | unset (100) | `cpu_units = 100` (`service` profile) | 100 (PVE default, explicit) | codify-only (#374) |
 | Memory | 1024 | 1024 | 1024 | none |
 | Swap | 512 | 512 | 512 | none |
 | Rootfs size | 8G | 8 | 8G | none |
@@ -452,7 +453,7 @@ Moved here from *Service* (see the profiles doc).
 | `features` | `nesting=1` | `nesting=1` | `nesting=1` | none |
 | Cores | 4 | 4 | 4 | none |
 | `cpulimit` | `0` | default `0` | 0 (PVE default) | none |
-| `cpuunits` | unset (100) | unset (computed: drift invisible) | 100 (PVE default, explicit) | codify-only |
+| `cpuunits` | unset (100) | `cpu_units = 100` (`service` profile) | 100 (PVE default, explicit) | codify-only (#374) |
 | Memory | 4096 | 4096 | 4096 | none |
 | Swap | 512 | 512 | 512 | none |
 | Rootfs size | 10G | 10 | 10G | none |
@@ -475,7 +476,7 @@ Moved here from *Service* (see the profiles doc).
 | `features` | `nesting=1` | `nesting=1` | `nesting=1` | none |
 | Cores | 2 | 2 | 2 | none |
 | `cpulimit` | `0` | default `0` | 0 (PVE default) | none |
-| `cpuunits` | unset (100) | unset (computed: drift invisible) | 100 (PVE default, explicit) | codify-only |
+| `cpuunits` | unset (100) | `cpu_units = 100` (`service` profile) | 100 (PVE default, explicit) | codify-only (#374) |
 | Memory | 4096 | 4096 | 4096 | none |
 | Swap | 512 | 512 | 512 | none |
 | Rootfs size | 16G | 16 | 16G | none |
@@ -498,7 +499,7 @@ Moved here from *Service* (see the profiles doc).
 | `features` | `nesting=1` | `nesting=1` | `nesting=1` | none |
 | Cores | 1 | 1 | 1 | none |
 | `cpulimit` | `0` | default `0` | 0 (PVE default) | none |
-| `cpuunits` | unset (100) | unset (computed: drift invisible) | 100 (PVE default, explicit) | codify-only |
+| `cpuunits` | unset (100) | `cpu_units = 100` (`service` profile) | 100 (PVE default, explicit) | codify-only (#374) |
 | Memory | 512 | 512 | 512 | none |
 | Swap | 256 | 256 | 256 | none |
 | Rootfs size | 4G | 4 | 4G | none |
