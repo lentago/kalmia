@@ -12,7 +12,7 @@ A new copy of the world being played (same slug, new hash) waits while anyone is
 and loads on a sync tick when the server is inactive or its console `list` confirms zero players.
 An unknown count keeps the update pending. A different slug switches at once.
 
-A running server with nothing listening on its TCP join port is restarted (#348).
+A running server with nothing listening on its TCP join port and no players is restarted (#348).
 
 Prints "switched to ...", "serving ...", "waiting ..." or "no world announced ...".
 """
@@ -127,13 +127,20 @@ def seconds_active() -> float | None:
 def heal_join_port(port: str) -> bool:
     """Restart a running server that has no TCP join socket. The server binds it without
     SO_REUSEADDR and carries on silently if a socket left by the previous process still holds
-    the port (#348). Nobody can be on a server nobody can join, so this disconnects no one.
+    the port (#348). Restarts only when the console `list` confirms zero players.
     Returns True when it restarted the service."""
     if join_port_listening(port) is not False:
         return False
     age = seconds_active()
     if age is None or age < JOIN_GRACE:
         return False  # still starting, or unknown: check again next tick
+    # Restart only on a confirmed zero count, so a Bedrock release without a TCP listener
+    # cannot make this timer restart the server under players.
+    n = players_online()
+    if n != 0:
+        print(f"nothing listens on TCP {port}, but not restarting: " +
+              ("player count unknown" if n is None else f"{n} player(s) online"))
+        return False
     print(f"nothing listens on TCP {port}; restarting {SERVICE}")
     if not systemctl("restart", SERVICE):
         sys.exit(f"could not restart {SERVICE}; see journalctl -u {SERVICE}")

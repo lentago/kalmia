@@ -161,5 +161,6 @@ the port for up to 60 s, and the new server comes up healthy by every other sign
 but refuses every join (#348). Two guards: the unit waits for the port to clear
 before starting (`ExecStartPre`, ceiling 65 s, so a switch soon after a join can
 take up to a minute longer), and each sync tick restarts a server that has been
-active for 30 s with nothing listening there (it prints `serving ... after
+active for 30 s with nothing listening there, once the console `list` confirms
+zero players (an unknown or non-zero count leaves it alone; it prints `serving ... after
 restoring the join port`).
