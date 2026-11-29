@@ -106,7 +106,7 @@ locals {
 #   tier     critical | standard | disposable
 #   area     home | dev | infra | observability | web | automation | agents |
 #            k8s | minecraft | publishing
-#   backup   4h | weekly | none, mirroring backup-jobs.tf
+#   backup   4h | daily | weekly | none, mirroring backup-jobs.tf
 #   flags    hard constraints, only where true: no-migrate, usb-passthrough
 #
 # The rest fills the Notes template. Everything here is published (public
@@ -121,6 +121,7 @@ locals {
 locals {
   backup_jobs = {
     "4h"   = "`haos-4h`, every 4 h to `neptune`"
+    daily  = "`workstation-daily`, 02:00 to `neptune`"
     weekly = "`guests-weekly`, Sun 03:00 to `neptune`"
     none   = "none: excluded from `guests-weekly`, rebuildable"
   }
@@ -148,13 +149,13 @@ locals {
       file       = "vms.tf"
       tier       = "critical"
       area       = "dev"
-      backup     = "weekly"
+      backup     = "daily"
       flags      = []
       purpose    = "primary persistent Claude workspace and dev host on pve5."
       address    = "set in the guest (Terraform holds no address)"
       restart    = "operator-driven power (`started` ignored). Hardware changes land as pending config and apply on a cold `qm reboot 102` on pve5"
       docs       = "`docs/guest-profiles.md` § Interactive workstation VM; #286"
-      backup_job = "`workstation-daily`, 02:00 to `neptune`"
+      backup_job = null
     }
     fedora_ws = {
       name       = "fedora-ws"

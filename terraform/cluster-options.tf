@@ -25,6 +25,7 @@ locals {
       "usb-passthrough" = "ef6c00:ffffff"
       "backup-none"     = "9e9e9e:000000" # grey
       "backup-4h"       = "2e7d32:ffffff" # green
+      "backup-daily"    = "2e7d32:ffffff"
       "backup-weekly"   = "2e7d32:ffffff"
       "kalmia"          = "1565c0:ffffff" # blue
       "claytonia"       = "6a1b9a:ffffff" # purple

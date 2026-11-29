@@ -366,7 +366,7 @@ read as words in the tree.
 | owner | `kalmia`, `claytonia` | exactly 1 | Which repo's Terraform enforces it: **never edit it live** |
 | `tier-` | `critical`, `standard`, `disposable` | exactly 1 | Maintenance order and how careful to be |
 | `area-` | `home`, `dev`, `infra`, `observability`, `web`, `automation`, `agents`, `k8s`, `minecraft`, `publishing` | exactly 1 | Groups the workloads that serve one purpose, across classes and nodes |
-| `backup-` | `4h`, `weekly`, `none` | exactly 1 | Which job covers it; mirrors [`backup-jobs.tf`](../terraform/backup-jobs.tf) |
+| `backup-` | `4h`, `daily`, `weekly`, `none` | exactly 1 | Which job covers it; mirrors [`backup-jobs.tf`](../terraform/backup-jobs.tf) |
 | flags | `no-migrate`, `usb-passthrough` | only where true | Hard constraints to see before acting |
 
 - **`tier-critical`:** an outage hits the household or blocks all infra
@@ -380,7 +380,7 @@ read as words in the tree.
 | VMID | Guest | class | owner | tier | area | backup | flags |
 |---|---|---|---|---|---|---|---|
 | 100 | haos | appliance | kalmia | critical | home | 4h | no-migrate, usb-passthrough |
-| 102 | xubuntu-ws | workstation | kalmia | critical | dev | weekly | |
+| 102 | xubuntu-ws | workstation | kalmia | critical | dev | daily | |
 | 104 | fedora-ws | workstation | kalmia | standard | dev | weekly | |
 | 105 | grafana-stack | service | kalmia | critical | observability | weekly | |
 | 113 | n8n | service | kalmia | standard | automation | weekly | |
@@ -400,9 +400,8 @@ read as words in the tree.
   disposable bench, so it carries `class-testbed` on purpose, although the
   testbed profile above is written for VMs. Its shape stays the literals in
   [`android-bench.tf`](../terraform/android-bench.tf).
-- **VM 102** is tagged `backup-weekly` as #384 assigns it, but its job is
-  `workstation-daily` (`guests-weekly` excludes it). Its Notes name the real
-  job.
+- **VM 102** is on its own `workstation-daily` job (`guests-weekly` excludes
+  it), so it carries `backup-daily`.
 - **Testbeds 120, 121:** `qm rollback … pristine` keeps the current
   description but restores the snapshot's `tags`, so until #358 re-takes
   `pristine` each rollback strips their tags and the next plan re-adds them.
@@ -427,7 +426,7 @@ whatever the datacenter `ordering` says.
 | `tier-disposable` | `bdbdbd` / `000000` | light grey |
 | `no-migrate`, `usb-passthrough` | `ef6c00` / `ffffff` | orange (constraint) |
 | `backup-none` | `9e9e9e` / `000000` | grey |
-| `backup-4h`, `backup-weekly` | `2e7d32` / `ffffff` | green |
+| `backup-4h`, `backup-daily`, `backup-weekly` | `2e7d32` / `ffffff` | green |
 | `kalmia` | `1565c0` / `ffffff` | blue |
 | `claytonia` | `6a1b9a` / `ffffff` | purple |
 | `class-workstation` / `-appliance` / `-testbed` | `3949ab` / `ad1457` / `8d6e63`, text `ffffff` | indigo / raspberry / brown |
