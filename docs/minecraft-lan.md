@@ -162,5 +162,9 @@ but refuses every join (#348). Two guards: the unit waits for the port to clear
 before starting (`ExecStartPre`, ceiling 65 s, so a switch soon after a join can
 take up to a minute longer), and each sync tick restarts a server that has been
 active for 30 s with nothing listening there, once the console `list` confirms
-zero players (an unknown or non-zero count leaves it alone; it prints `serving ... after
-restoring the join port`).
+zero players. An unknown or non-zero count leaves it alone and prints `nothing
+listens on TCP …, but not restarting`; a restart prints `serving … after restoring
+the join port`. The restarts are rationed, three an hour, counted in
+`/opt/bedrock/lan-heal.json`: one that does not bring the port back is not
+repeated every minute, and a Bedrock release with no TCP listener cannot cycle
+the server.

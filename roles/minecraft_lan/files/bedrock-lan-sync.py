@@ -40,6 +40,8 @@ SERVICE = "bedrock-server.service"
 CONSOLE = Path(os.environ.get("BEDROCK_CONSOLE", "/run/bedrock/console"))
 PLAYERS_RE = re.compile(r"There are ([0-9]+)/[0-9]+ players online\b")
 JOIN_GRACE = 30  # seconds a started server gets to open its join port before it counts as missing
+HEAL_LOG = HOME / "lan-heal.json"  # times of the join-port restarts, so they can be rationed
+HEAL_MAX, HEAL_WINDOW = 3, 3600  # at most this many join-port restarts per window (seconds)
 
 
 def world_slug(level_name: str) -> str:
@@ -124,11 +126,22 @@ def seconds_active() -> float | None:
         return None
 
 
+def recent_heals(now: float) -> list[float]:
+    """Times of the join-port restarts still inside the window. An unreadable log reads as none."""
+    try:
+        stamps = [float(t) for t in json.loads(HEAL_LOG.read_text())]
+    except (OSError, ValueError, TypeError):
+        return []
+    return [t for t in stamps if 0 <= now - t < HEAL_WINDOW]
+
+
 def heal_join_port(port: str) -> bool:
     """Restart a running server that has no TCP join socket. The server binds it without
     SO_REUSEADDR and carries on silently if a socket left by the previous process still holds
-    the port (#348). Restarts only when the console `list` confirms zero players.
-    Returns True when it restarted the service."""
+    the port (#348). Restarts only when the console `list` confirms zero players, and at most
+    HEAL_MAX times per HEAL_WINDOW: a restart that does not bring the port back will not be
+    fixed by the next one, and a Bedrock release with no TCP listener must not cycle the
+    server every tick. Returns True when it restarted the service."""
     if join_port_listening(port) is not False:
         return False
     age = seconds_active()
@@ -140,6 +153,17 @@ def heal_join_port(port: str) -> bool:
     if n != 0:
         print(f"nothing listens on TCP {port}, but not restarting: " +
               ("player count unknown" if n is None else f"{n} player(s) online"))
+        return False
+    now = time.time()
+    recent = recent_heals(now)
+    if len(recent) >= HEAL_MAX:
+        print(f"nothing listens on TCP {port}, but not restarting: {len(recent)} restarts in the last "
+              f"{HEAL_WINDOW // 60} min did not bring it back; see journalctl -u {SERVICE}")
+        return False
+    try:  # record first: a restart that cannot be counted is not made, so the ration always holds
+        HEAL_LOG.write_text(json.dumps(recent + [now]) + "\n")
+    except OSError as e:
+        print(f"nothing listens on TCP {port}, but not restarting: cannot record it in {HEAL_LOG} ({e})")
         return False
     print(f"nothing listens on TCP {port}; restarting {SERVICE}")
     if not systemctl("restart", SERVICE):

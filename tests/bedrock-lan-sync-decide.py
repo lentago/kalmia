@@ -5,6 +5,7 @@ import importlib.util
 import io
 import json
 import subprocess
+import tempfile
 from contextlib import redirect_stdout
 import unittest
 from pathlib import Path
@@ -139,11 +140,53 @@ class HealJoinPort(unittest.TestCase):
             patch.object(sync, "players_online", return_value=count) as asked,
             patch.object(sync, "seconds_active", return_value=age),
             patch.object(sync.subprocess, "run", return_value=ss_result, side_effect=ss_error) as run,
+            patch.object(sync, "HEAL_LOG", self.heal_log),
             redirect_stdout(out),
         ):
             sync.main()
         self.ss_args = run.call_args[0][0] if run.called else None
         return out.getvalue(), service, asked
+
+    def setUp(self):
+        # Each test gets its own restart log: empty, writable, and never the real one.
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.heal_log = Path(self.tmp.name) / "lan-heal.json"
+
+    def test_restart_is_recorded(self):
+        with patch.object(sync.time, "time", return_value=5000.0):
+            _, service, _ = self.run_serve(ss="")
+        self.assertTrue(self.restarted(service))
+        self.assertEqual(json.loads(self.heal_log.read_text()), [5000.0])
+
+    def test_restart_budget_stops_a_loop(self):
+        now = 10_000.0
+        self.heal_log.write_text(json.dumps([now - 300, now - 200, now - 100]))
+        with patch.object(sync.time, "time", return_value=now):
+            out, service, _ = self.run_serve(ss="")
+        self.assertFalse(self.restarted(service))
+        self.assertIn("but not restarting: 3 restarts in the last 60 min", out)
+        self.assertNotIn("restoring", out)
+
+    def test_restarts_outside_the_window_do_not_count(self):
+        now = 10_000.0
+        old = now - sync.HEAL_WINDOW - 1
+        self.heal_log.write_text(json.dumps([old, old, old, now - 10]))
+        with patch.object(sync.time, "time", return_value=now):
+            _, service, _ = self.run_serve(ss="")
+        self.assertTrue(self.restarted(service))
+        self.assertEqual(json.loads(self.heal_log.read_text()), [now - 10, now])
+
+    def test_unreadable_restart_log_reads_as_empty(self):
+        self.heal_log.write_text("not json")
+        _, service, _ = self.run_serve(ss="")
+        self.assertTrue(self.restarted(service))
+
+    def test_unwritable_restart_log_blocks_the_restart(self):
+        self.heal_log = Path(self.tmp.name) / "missing-dir" / "lan-heal.json"
+        out, service, _ = self.run_serve(ss="")
+        self.assertFalse(self.restarted(service))
+        self.assertIn("cannot record it", out)
 
     def restarted(self, service):
         return call("restart", sync.SERVICE) in service.call_args_list
@@ -193,6 +236,7 @@ class HealJoinPort(unittest.TestCase):
         with patch.object(sync, "join_port_listening", return_value=False), \
                 patch.object(sync, "seconds_active", return_value=99), \
                 patch.object(sync, "players_online", return_value=0), \
+                patch.object(sync, "HEAL_LOG", self.heal_log), \
                 patch.object(sync, "systemctl", return_value=False):
             with self.assertRaises(SystemExit):
                 sync.heal_join_port("19132")
