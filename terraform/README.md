@@ -298,6 +298,24 @@ security envelope and key rotation: [`docs/pve-host.md` § Mount hook](../docs/p
 
 Worked example: `pe-publish.tf` (CT 123, three NAS mounts).
 
+## Datacenter tag-style
+
+The PVE tree's tag colours (`/cluster/options` `tag-style`, #384) live in
+[`cluster-options.tf`](cluster-options.tf). bpg/proxmox v0.115.0 can't set
+`tag-style`, so `terraform_data.cluster_tag_style` runs
+[`cluster-options.py`](cluster-options.py) through `local-exec`. The script
+PUTs the string with the apply job's own `PROXMOX_VE_API_TOKEN`
+(`terraform@pve` holds `Sys.Modify` on `/`). It never prints the token,
+verifies TLS against the committed `pve-root-ca.pem` (the CA the provider
+trusts, § TLS), and exits non-zero on any non-2xx response, which fails the
+apply. `triggers_replace` is the tag-style string itself, so the PUT
+re-runs only when a colour or option changes. A failed PUT taints the
+resource, and the next apply retries it. The mount-hook SSH key isn't
+involved. Only `tag-style` is written: `registered-tags` and
+`user-tag-access` stay at PVE's defaults. A new tag value needs a
+`tag_colors` entry, or it shows in PVE's hashed default colour. The taxonomy
+is in [`docs/guest-profiles.md` § Tags and Notes](../docs/guest-profiles.md#tags-and-notes).
+
 ## Rails — non-`nesting` feature flags require root@pam pre-create
 
 PVE enforces a privilege boundary on LXC feature flags: the `terraform@pve`

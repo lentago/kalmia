@@ -1,5 +1,10 @@
+# The cluster API endpoint, shared with the tag-style setter (cluster-options.tf).
+locals {
+  pve_endpoint = "https://192.168.139.8:8006/"
+}
+
 provider "proxmox" {
-  endpoint = "https://192.168.139.8:8006/"
+  endpoint = local.pve_endpoint
 
   # Auth: PROXMOX_VE_API_TOKEN env var (terraform@pve!kalmia token) — never
   # in code, tfvars, or CI logs. Creation commands: README.md § Auth.

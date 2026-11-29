@@ -2,6 +2,10 @@
 
 **Status:** Accepted (2026-11-28)
 
+**Amended 2026-11-29 (#384):** the two class tags grow into a fixed taxonomy
+(class, owner, tier, area, backup, flags) plus a Notes template; see
+[`docs/guest-profiles.md` § Tags and Notes](../guest-profiles.md#tags-and-notes).
+
 ## Context
 
 The guests on `homelab-cluster` reached Terraform from three directions: hand

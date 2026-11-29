@@ -8,7 +8,8 @@
 resource "proxmox_virtual_environment_container" "gha_runner" {
   node_name     = "pve4"
   vm_id         = 115
-  description   = "GitHub Actions self-hosted runner (LAN) — kalmia terraform plan/apply-on-merge. Agent in /opt/actions-runner, runs as user 'runner'.\n"
+  description   = local.guest_notes["gha_runner"]
+  tags          = local.guest_tags["gha_runner"]
   unprivileged  = local.guest_profiles.ci_runner.unprivileged
   started       = true
   start_on_boot = local.guest_profiles.ci_runner.start_on_boot

@@ -38,14 +38,14 @@ Codification starts with #370 (profiles as `locals`, plan shows no changes).
 | Guests | Gap | Attribute | Handled in |
 |---|---|---|---|
 | 100, 102, 104 | change | CPU flags `+md-clear;+ssbd` | #365 (PR #368) |
-| 120, 121 | change | CPU model, flags, disk `discard`/`ssd`, `protection`, `tags`; codify `floating`, `hotplug` | #358 (lands with the re-taken `pristine`) |
+| 120, 121 | change | CPU model, flags, disk `discard`/`ssd`, `protection`, `tags`; codify `floating`, `hotplug` | #358 (lands with the re-taken `pristine`); tags set by #384 |
 | 120, 121 | decision needed | node placement | #366 |
-| 100, 102, 104 | change | `protection` = 1, class `tags` | #371 (102, 104), #372 (100) |
+| 100, 102, 104 | change | `protection` = 1; class `tags` | #371 (102, 104), #372 (100); tags #384 |
 | 100 | change | `startup` `order=1` | #372 |
 | 100, 104 | codify-only | `floating` = `dedicated` | #372 (100), #371 (104) |
 | 102 | decision needed | balloon: keep `balloon=0` or turn on the device with `floating = 16384` | #371 |
 | 100, 102, 104 | codify-only | `vga`, `hotplug` | #371, #372 |
-| every kalmia CT | change | class `tags` | #373, #374, #375 |
+| every kalmia CT | change | class `tags` | #384 (from #373, #374, #375) |
 | CI runners | change | `cpuunits` = 50 | #373 |
 | services, k3s nodes | codify-only | `cpuunits` = 100 | #374, #375 |
 | 115, 119, 122 | codify-only | MAC pin (value needed) | #373 (115), #375 (119, 122) |
@@ -86,7 +86,7 @@ Codification starts with #370 (profiles as `locals`, plan shows no changes).
 | `onboot` | 1 | `true` | 1 | none |
 | `startup` | unset | unset | `order=1` | change |
 | `protection` | unset (0) | default `false` | 1 | change |
-| `tags` | none | unset | `class-appliance;kalmia` | change |
+| `tags` | none | `guest_tags` (#384) | `class-appliance;kalmia` + tier, area, backup, flags | change (#384) |
 | `vga` | unset (`std`) | unset (computed: drift invisible) | `std` (PVE default) | codify-only |
 | `tablet` | 0 | `false` | off | none |
 | `hotplug` | unset (`network,disk,usb`) | unset (computed: drift invisible) | `network,disk,usb` (PVE default) | codify-only |
@@ -124,7 +124,7 @@ Codification starts with #370 (profiles as `locals`, plan shows no changes).
 | `onboot` | 1 | `true` | 1 | none |
 | `startup` | unset | unset | PVE default (none) | none |
 | `protection` | unset (0) | default `false` | 1 | change |
-| `tags` | none | unset | `class-workstation;kalmia` | change |
+| `tags` | none | `guest_tags` (#384) | `class-workstation;kalmia` + tier, area, backup, flags | change (#384) |
 | `vga` | unset (`std`) | unset (computed: drift invisible) | `std` (PVE default) | codify-only |
 | `tablet` | unset (1) | default `true` | on (PVE default) | none |
 | `hotplug` | unset (`network,disk,usb`) | unset (computed: drift invisible) | `network,disk,usb` (PVE default) | codify-only |
@@ -162,7 +162,7 @@ Stopped, so every change takes effect on apply.
 | `onboot` | 0 | `false` | 0 | none |
 | `startup` | unset | unset | PVE default (none) | none |
 | `protection` | unset (0) | default `false` | 1 | change |
-| `tags` | none | unset | `class-workstation;kalmia` | change |
+| `tags` | none | `guest_tags` (#384) | `class-workstation;kalmia` + tier, area, backup, flags | change (#384) |
 | `vga` | unset (`std`) | unset (computed: drift invisible) | `std` (PVE default) | codify-only |
 | `tablet` | unset (1) | default `true` | on (PVE default) | none |
 | `hotplug` | unset (`network,disk,usb`) | unset (computed: drift invisible) | `network,disk,usb` (PVE default) | codify-only |
@@ -200,7 +200,7 @@ Every gap here lands with #358's re-taken `pristine`.
 | `onboot` | 0 | `false` | 0 | none |
 | `startup` | unset | unset | PVE default (none) | none |
 | `protection` | unset (0) | default `false` | 1 | change (#358) |
-| `tags` | none | unset | `class-testbed;kalmia` | change (#358) |
+| `tags` | none | `guest_tags` (#384) | `class-testbed;kalmia` + tier, area, backup | change (#384; a `pristine` rollback reverts tags until #358 re-takes it) |
 | `vga` | `std`, memory 16 | `type = "std"` | `std`, 16 MiB | none |
 | `tablet` | unset (1) | default `true` | on (PVE default) | none |
 | `hotplug` | unset (`network,disk,usb`) | unset (computed: drift invisible) | `network,disk,usb` (PVE default) | codify-only (#358) |
@@ -239,7 +239,7 @@ Every gap here lands with #358's re-taken `pristine`.
 | `onboot` | 0 | `false` | 0 | none |
 | `startup` | unset | unset | PVE default (none) | none |
 | `protection` | unset (0) | default `false` | 1 | change (#358) |
-| `tags` | none | unset | `class-testbed;kalmia` | change (#358) |
+| `tags` | none | `guest_tags` (#384) | `class-testbed;kalmia` + tier, area, backup | change (#384; a `pristine` rollback reverts tags until #358 re-takes it) |
 | `vga` | `std`, memory 16 | `type = "std"` | `std`, 16 MiB | none |
 | `tablet` | unset (1) | default `true` | on (PVE default) | none |
 | `hotplug` | unset (`network,disk,usb`) | unset (computed: drift invisible) | `network,disk,usb` (PVE default) | codify-only (#358) |
@@ -267,7 +267,7 @@ Every gap here lands with #358's re-taken `pristine`.
 | `onboot` | 1 | `start_on_boot = true` | 1 | none |
 | `startup` | unset | unset | PVE default (none) | none |
 | `protection` | `0` | unset (`false`) | 0 (PVE default) | none |
-| `tags` | none | unset | `class-ci-runner;kalmia` | change |
+| `tags` | none | `guest_tags` (#384) | `class-ci-runner;kalmia` + tier, area, backup, flags | change (#384) |
 | Addressing | static .15, in the DHCP pool | `.15/24` | static + Firewalla reservation | decision needed (verify reservation, #350) |
 | MAC | (stripped from the inventory) | unset (computed) | pinned | codify-only (value needed) |
 | Node | pve4 | pve4 | pve4 | none |
@@ -292,7 +292,7 @@ Moved here from *Service* (see the profiles doc).
 | `onboot` | 1 | `start_on_boot = true` | 1 | none |
 | `startup` | unset | unset | PVE default (none) | none |
 | `protection` | `0` | unset (`false`) | 0 (PVE default) | none |
-| `tags` | none | unset | `class-ci-runner;kalmia` | change |
+| `tags` | none | `guest_tags` (#384) | `class-ci-runner;kalmia` + tier, area, backup, flags | change (#384) |
 | Addressing | static .5, below the pool | `.5/24` | static, below the pool | none |
 | MAC | (stripped from the inventory) | `BC:24:11:50:FB:34` | pinned | none |
 | Node | pve4 | pve4 | pve4 | none |
@@ -315,7 +315,7 @@ Moved here from *Service* (see the profiles doc).
 | `onboot` | 1 | `start_on_boot = true` | 1 | none |
 | `startup` | unset | unset | PVE default (none) | none |
 | `protection` | `0` | unset (`false`) | 0 (PVE default) | none |
-| `tags` | none | unset | `class-ci-runner;kalmia` | change |
+| `tags` | none | `guest_tags` (#384) | `class-ci-runner;kalmia` + tier, area, backup, flags | change (#384) |
 | Addressing | static .3, below the pool | `.3/24` | static, below the pool | none |
 | MAC | (stripped from the inventory) | `BC:24:11:7F:FF:0A` | pinned | none |
 | Node | pve4 | pve4 | pve4 | none |
@@ -338,7 +338,7 @@ Moved here from *Service* (see the profiles doc).
 | `onboot` | 1 | `start_on_boot = true` | 1 | none |
 | `startup` | unset | unset | PVE default (none) | none |
 | `protection` | `0` | unset (`false`) | 0 (PVE default) | none |
-| `tags` | none | unset | `class-ci-runner;kalmia` | change |
+| `tags` | none | `guest_tags` (#384) | `class-ci-runner;kalmia` + tier, area, backup, flags | change (#384) |
 | Addressing | static .23, in the DHCP pool | `.23/24` | static + Firewalla reservation | none (reserved per the `.tf` comment, unverified; #350) |
 | MAC | (stripped from the inventory) | `BC:24:11:6A:2C:91` | pinned | none |
 | Node | pve4 | pve4 | pve4 | none |
@@ -361,7 +361,7 @@ Moved here from *Service* (see the profiles doc).
 | `onboot` | 1 | `start_on_boot = true` | 1 | none |
 | `startup` | unset | unset | PVE default (none) | none |
 | `protection` | `0` | unset (`false`) | 0 (PVE default) | none |
-| `tags` | none | unset | `class-ci-runner;kalmia` | change |
+| `tags` | none | `guest_tags` (#384) | `class-ci-runner;kalmia` + tier, area, backup, flags | change (#384) |
 | Addressing | static .26, in the DHCP pool | `.26/24` | static + Firewalla reservation | none (reserved per the `.tf` comment, unverified; #350) |
 | MAC | (stripped from the inventory) | `BC:24:11:3D:7E:52` | pinned | none |
 | Node | pve3 | pve3 | pve3 | none |
@@ -386,7 +386,7 @@ Moved here from *Service* (see the profiles doc).
 | `onboot` | 1 | `start_on_boot = true` | 1 | none |
 | `startup` | unset | unset | PVE default (none) | none |
 | `protection` | unset (0) | unset (`false`) | 0 (PVE default) | none |
-| `tags` | none | unset | `class-service;kalmia` | change |
+| `tags` | none | `guest_tags` (#384) | `class-service;kalmia` + tier, area, backup, flags | change (#384) |
 | Addressing | static .20, in the DHCP pool | `.20/24` | static + Firewalla reservation | decision needed (verify reservation, #350) |
 | MAC | (stripped from the inventory) | `BC:24:11:82:91:78` | pinned | none |
 | Node | pve5 | pve5 | pve5 | none |
@@ -409,7 +409,7 @@ Moved here from *Service* (see the profiles doc).
 | `onboot` | 1 | `start_on_boot = true` | 1 | none |
 | `startup` | unset | unset | PVE default (none) | none |
 | `protection` | unset (0) | unset (`false`) | 0 (PVE default) | none |
-| `tags` | none | unset | `class-service;kalmia` | change |
+| `tags` | none | `guest_tags` (#384) | `class-service;kalmia` + tier, area, backup, flags | change (#384) |
 | Addressing | static .13, in the DHCP pool | `.13/24` | static + Firewalla reservation | decision needed (verify reservation, #350) |
 | MAC | (stripped from the inventory) | `BC:24:11:59:AD:93` | pinned | none |
 | Node | pve4 | pve4 | pve4 | none |
@@ -432,7 +432,7 @@ Moved here from *Service* (see the profiles doc).
 | `onboot` | 1 | `start_on_boot = true` | 1 | none |
 | `startup` | unset | unset | PVE default (none) | none |
 | `protection` | unset (0) | unset (`false`) | 0 (PVE default) | none |
-| `tags` | none | unset | `class-service;kalmia` | change |
+| `tags` | none | `guest_tags` (#384) | `class-service;kalmia` + tier, area, backup, flags | change (#384) |
 | Addressing | static .9, below the pool | `.9/24` | static, below the pool | none |
 | MAC | (stripped from the inventory) | `BC:24:11:AB:8D:D2` | pinned | none |
 | Node | pve4 | pve4 | pve4 | none |
@@ -455,7 +455,7 @@ Moved here from *Service* (see the profiles doc).
 | `onboot` | 1 | `start_on_boot = true` | 1 | none |
 | `startup` | unset | unset | PVE default (none) | none |
 | `protection` | `0` | unset (`false`) | 0 (PVE default) | none |
-| `tags` | none | unset | `class-service;kalmia` | change |
+| `tags` | none | `guest_tags` (#384) | `class-service;kalmia` + tier, area, backup, flags | change (#384) |
 | Addressing | static .19, in the DHCP pool | `.19/24` | static + Firewalla reservation | change (Firewalla, outside Terraform; reservation confirmed missing, #350) |
 | MAC | (stripped from the inventory) | `BC:24:11:8D:F9:C8` | pinned | none |
 | Node | pve4 | pve4 | pve4 | none |
@@ -478,7 +478,7 @@ Moved here from *Service* (see the profiles doc).
 | `onboot` | 1 | `start_on_boot = true` | 1 | none |
 | `startup` | unset | unset | PVE default (none) | none |
 | `protection` | `0` | unset (`false`) | 0 (PVE default) | none |
-| `tags` | none | unset | `class-service;kalmia` | change |
+| `tags` | none | `guest_tags` (#384) | `class-service;kalmia` + tier, area, backup, flags | change (#384) |
 | Addressing | static .2, below the pool | `.2/24` | static, below the pool | none |
 | MAC | (stripped from the inventory) | `BC:24:11:43:56:F5` | pinned | none |
 | Node | pve4 | pve4 | pve4 | none |
@@ -501,7 +501,7 @@ Moved here from *Service* (see the profiles doc).
 | `onboot` | 1 | `start_on_boot = true` | 1 | none |
 | `startup` | unset | unset | PVE default (none) | none |
 | `protection` | `0` | unset (`false`) | 0 (PVE default) | none |
-| `tags` | none | unset | `class-service;kalmia` | change |
+| `tags` | none | `guest_tags` (#384) | `class-service;kalmia` + tier, area, backup, flags | change (#384) |
 | Addressing | static .48, in the DHCP pool | `.48/24` | static + Firewalla reservation | none (reserved 2026-11-22 per the `.tf` comment; #350) |
 | MAC | (stripped from the inventory) | `BC:24:11:6D:41:A7` | pinned | none |
 | Node | pve4 | pve4 | pve4 | none |
@@ -526,7 +526,7 @@ Moved here from *Service* (see the profiles doc).
 | `onboot` | 1 | `start_on_boot = true` | 1 | none |
 | `startup` | unset | unset | PVE default (none) | none |
 | `protection` | unset (0) | unset (`false`) | 0 (PVE default) | none |
-| `tags` | none | unset | `class-k8s-node;kalmia` | change |
+| `tags` | none | `guest_tags` (#384) | `class-k8s-node;kalmia` + tier, area, backup, flags | change (#384) |
 | Addressing | DHCP | `dhcp` | stable address (reservation or static) | decision needed |
 | MAC | (stripped from the inventory) | unset (computed) | pinned | codify-only (value needed) |
 | Node | pve5 | pve5 | pve5 (≠ k3s-2's node) | none |
@@ -549,7 +549,7 @@ Moved here from *Service* (see the profiles doc).
 | `onboot` | 1 | `start_on_boot = true` | 1 | none |
 | `startup` | unset | unset | PVE default (none) | none |
 | `protection` | unset (0) | unset (`false`) | 0 (PVE default) | none |
-| `tags` | none | unset | `class-k8s-node;kalmia` | change |
+| `tags` | none | `guest_tags` (#384) | `class-k8s-node;kalmia` + tier, area, backup, flags | change (#384) |
 | Addressing | DHCP | `dhcp` | stable address (reservation or static) | decision needed |
 | MAC | (stripped from the inventory) | unset (computed) | pinned | codify-only (value needed) |
 | Node | pve4 | pve4 | pve4 (≠ k3s-1's node) | none |

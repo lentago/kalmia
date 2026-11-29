@@ -20,6 +20,8 @@ import {
 resource "proxmox_virtual_environment_vm" "xubuntu_ws" {
   node_name           = "pve5"
   vm_id               = 102
+  description         = local.guest_notes["xubuntu_ws"]
+  tags                = local.guest_tags["xubuntu_ws"]
   name                = "xubuntu-ws"
   machine             = local.guest_profiles.workstation.machine
   scsi_hardware       = local.guest_profiles.workstation.scsi_hardware
@@ -115,6 +117,8 @@ import {
 resource "proxmox_virtual_environment_vm" "fedora_ws" {
   node_name           = "pve5"
   vm_id               = 104
+  description         = local.guest_notes["fedora_ws"]
+  tags                = local.guest_tags["fedora_ws"]
   name                = "fedora-ws"
   machine             = local.guest_profiles.workstation.machine
   scsi_hardware       = local.guest_profiles.workstation.scsi_hardware
@@ -195,6 +199,8 @@ resource "proxmox_virtual_environment_vm" "testbed" {
 
   node_name           = "pve5"
   vm_id               = each.value.vm_id
+  description         = local.guest_notes[each.key]
+  tags                = local.guest_tags[each.key]
   name                = each.key
   machine             = local.guest_profiles.testbed.machine
   scsi_hardware       = local.guest_profiles.testbed.scsi_hardware
@@ -258,8 +264,8 @@ resource "proxmox_virtual_environment_vm" "testbed" {
 # --- HAOS (100): MISSION-CRITICAL, pve3, USB-pinned Z-Wave/Zigbee/Matter
 #     radios (passthrough does not survive migration), OVMF/EFI, SSD-emulated
 #     discard disk. Imported LAST. prevent_destroy guards it. The
-#     installer's HTML description blob was ignored at import; a short
-#     plain-text one is codified now (#357). ---
+#     installer's HTML description blob was ignored at import; the Notes now
+#     come from the shared template in profiles.tf (#357, #384). ---
 import {
   to = proxmox_virtual_environment_vm.haos
   id = "pve3/100"
@@ -268,8 +274,9 @@ import {
 resource "proxmox_virtual_environment_vm" "haos" {
   node_name           = "pve3"
   vm_id               = 100
+  description         = local.guest_notes["haos"]
+  tags                = local.guest_tags["haos"]
   name                = "haos"
-  description         = "Home Assistant OS. USB-pinned to pve3 (radios 303a:831a, 303a:4001): never migrate. Cold restart only (qm reboot 100 on pve3). Managed by kalmia terraform/vms.tf."
   machine             = local.guest_profiles.appliance.machine
   bios                = local.guest_profiles.appliance.bios
   scsi_hardware       = local.guest_profiles.appliance.scsi_hardware
@@ -279,7 +286,6 @@ resource "proxmox_virtual_environment_vm" "haos" {
   tablet_device       = local.guest_profiles.appliance.tablet_device
   boot_order          = ["scsi0"]
   protection          = local.guest_profiles.appliance.protection
-  tags                = local.guest_profiles.appliance.tags
   hotplug             = local.guest_profiles.appliance.hotplug
 
   # Live-only field, not modelled by bpg/proxmox (checked at v0.115.0: the

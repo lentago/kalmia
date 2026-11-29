@@ -20,7 +20,8 @@ import {
 resource "proxmox_virtual_environment_container" "n8n" {
   node_name     = "pve4"
   vm_id         = 113
-  description   = "n8n workflow automation (Docker). Editor at http://192.168.139.13:5678\n"
+  description   = local.guest_notes["n8n"]
+  tags          = local.guest_tags["n8n"]
   unprivileged  = local.guest_profiles.service.unprivileged
   started       = true
   start_on_boot = local.guest_profiles.service.start_on_boot
@@ -97,7 +98,8 @@ import {
 resource "proxmox_virtual_environment_container" "pub" {
   node_name     = "pve4"
   vm_id         = 114
-  description   = "Caddy webserver (pub.lan, 192.168.139.9) replacing the retired web.lan. Serves NAS /volume1/lentago/web (bind-mounted to /srv/www) with directory browsing. Drop files via NAS share; room for a dynamic reverse_proxy backend later.\n"
+  description   = local.guest_notes["pub"]
+  tags          = local.guest_tags["pub"]
   unprivileged  = local.guest_profiles.service.unprivileged
   started       = true
   start_on_boot = local.guest_profiles.service.start_on_boot
@@ -189,6 +191,8 @@ import {
 resource "proxmox_virtual_environment_container" "grafana_stack" {
   node_name     = "pve5"
   vm_id         = 105
+  description   = local.guest_notes["grafana_stack"]
+  tags          = local.guest_tags["grafana_stack"]
   unprivileged  = local.guest_profiles.service.unprivileged
   started       = true
   start_on_boot = local.guest_profiles.service.start_on_boot
@@ -277,7 +281,8 @@ moved {
 resource "proxmox_virtual_environment_container" "brasenia" {
   node_name     = "pve4"
   vm_id         = 118
-  description   = "brasenia — the wall display's renderer and streamer (192.168.139.19). Renders the viewport's panes to 4K HEVC HLS :8080 for the office Roku dev channel. Provisioned by brasenia.yml (docs/brasenia.md).\n"
+  description   = local.guest_notes["brasenia"]
+  tags          = local.guest_tags["brasenia"]
   unprivileged  = local.guest_profiles.service.unprivileged
   started       = true
   start_on_boot = local.guest_profiles.service.start_on_boot

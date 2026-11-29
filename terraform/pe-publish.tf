@@ -29,7 +29,8 @@ locals {
 resource "proxmox_virtual_environment_container" "pe_publish" {
   node_name     = "pve4"
   vm_id         = 123
-  description   = "pe-publish — GitHub Actions runner for cpitzi/professional-endeavors (label pe-publish): builds the wiki into pub.lan/wiki and renews its brasenia panes. NAS mounts attached by the kalmia mount hook (#190). Provisioned by pe-publish.yml.\n"
+  description   = local.guest_notes["pe_publish"]
+  tags          = local.guest_tags["pe_publish"]
   unprivileged  = local.guest_profiles.ci_runner.unprivileged
   started       = true
   start_on_boot = local.guest_profiles.ci_runner.start_on_boot

@@ -60,7 +60,8 @@ resource "proxmox_virtual_environment_container" "k3s" {
 
   node_name     = each.value.node_name
   vm_id         = each.value.vm_id
-  description   = "osmunda k3s node (${each.key}) — Kubernetes platform, C01 phase 1 (lentago/.github#119). In-guest k3s install/join provisioned from the osmunda repo; this layer owns only the container.\n"
+  description   = local.guest_notes[each.key]
+  tags          = local.guest_tags[each.key]
   unprivileged  = local.guest_profiles.k8s_node.unprivileged
   started       = true
   start_on_boot = local.guest_profiles.k8s_node.start_on_boot
