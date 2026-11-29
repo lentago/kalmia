@@ -133,11 +133,13 @@ post-merge if it needs `root@pam`-only settings (see Rails below). Two layers:
 - **Public-repo hardening**: workflow approval is required for **all**
   external contributors (repo Actions setting); secrets are not exposed to
   fork-PR runs; the OIDC role trusts only `repo:lentago/kalmia:*` subs.
-- **Firewalla gotcha**: a brand-new guest lands in Device Access Protection
-  `learning` state (default-block + isolation — WAN IPv4 RST'd) until it's
-  classified. If a fresh guest can't reach the internet, check
-  `policy:mac:<MAC>` / `host:mac:<MAC>` on the Firewalla and see the fleet
-  memory; FireMain restart forces re-evaluation.
+- **Firewalla gotcha**: the Firewalla gives every new MAC a Device Access
+  Protection (`dap`) policy and classifies it. Early guests were held in a
+  `learning` state while that ran (default-block + isolation — WAN IPv4
+  RST'd). That has not been seen lately: CT 130, created 2026-11-29, got its
+  `dap` entry and reached the internet at once. If a fresh guest can't reach
+  the internet, check `policy:mac:<MAC>` / `host:mac:<MAC>` on the Firewalla
+  and see the fleet memory; a FireMain restart forces re-evaluation.
 - **Firewalla device identity**: New Device Quarantine is off
   (`policy:system newDeviceTag` is `{"state":false}`, checked 2026-11-29). A
   brand-new MAC gets no tag and reaches the internet at once, so a new guest

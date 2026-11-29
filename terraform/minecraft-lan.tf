@@ -48,9 +48,10 @@ resource "proxmox_virtual_environment_container" "minecraft_lan" {
   network_interface {
     name   = "eth0"
     bridge = "vmbr0"
-    # Pinned so a rebuild keeps its Firewalla device identity (a new MAC
-    # starts in Device Access Protection `learning`, WAN-blocked, and the
-    # server needs the WAN for Xbox Live sign-in).
+    # Pinned so a rebuild keeps its Firewalla device identity (a new MAC is
+    # a new device to the Firewalla, which classifies it afresh, and the
+    # server needs the WAN for Xbox Live sign-in; see README.md, Firewalla
+    # gotcha).
     mac_address = "BC:24:11:43:56:F5"
   }
 
