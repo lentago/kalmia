@@ -316,6 +316,13 @@ involved. Only `tag-style` is written: `registered-tags` and
 `tag_colors` entry, or it shows in PVE's hashed default colour. The taxonomy
 is in [`docs/guest-profiles.md` § Tags and Notes](../docs/guest-profiles.md#tags-and-notes).
 
+## Resource pools
+
+[`pools.tf`](pools.tf) puts guests in pools only through
+`proxmox_pool_membership` resources. It must **never** set `pool_id` on a VM or
+container resource: on a container that is `ForceNew` and destroys the guest
+(table and rule: [`docs/guest-profiles.md` § Pools](../docs/guest-profiles.md#pools)).
+
 ## Rails — non-`nesting` feature flags require root@pam pre-create
 
 PVE enforces a privilege boundary on LXC feature flags: the `terraform@pve`
