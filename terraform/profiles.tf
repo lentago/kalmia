@@ -97,6 +97,7 @@ locals {
       features_nesting = true
       features_keyctl  = true # containerd keyring — see k3s-in-LXC notes in k3s.tf
       swap             = 0    # kubelet wants swap off — see k3s-in-LXC notes in k3s.tf
+      cpu_units        = 100  # PVE default, explicit so drift is visible (#375)
       tags             = ["class-k8s-node", "kalmia"]
     }
   }
@@ -291,9 +292,9 @@ locals {
       area       = "k8s"
       backup     = "weekly"
       flags      = []
-      purpose    = "osmunda k3s node (k3s-1) — Kubernetes platform, C01 phase 1 (lentago/.github#119). In-guest k3s install/join provisioned from the osmunda repo; this layer owns only the container."
-      address    = "DHCP (stable addressing pending, #376)"
-      restart    = "one node at a time, so the pair stays up: `pct reboot 119` on pve5. A changed lease after a reboot breaks the join (#376)"
+      purpose    = "osmunda k3s node (k3s-1) — Kubernetes platform, C01 phase 1 (lentago/.github#119). The in-guest k3s install/join was done by hand and is to be codified in this repo under #231; this layer owns only the container."
+      address    = "192.168.139.25 (DHCP, Firewalla reservation)"
+      restart    = "one node at a time, so the pair stays up: `pct reboot 119` on pve5. The lease is reserved on the Firewalla, so the address survives the reboot"
       docs       = "`terraform/k3s.tf`; lentago/.github#119"
       backup_job = null
     }
@@ -306,9 +307,9 @@ locals {
       area       = "k8s"
       backup     = "weekly"
       flags      = []
-      purpose    = "osmunda k3s node (k3s-2) — Kubernetes platform, C01 phase 1 (lentago/.github#119). In-guest k3s install/join provisioned from the osmunda repo; this layer owns only the container."
-      address    = "DHCP (stable addressing pending, #376)"
-      restart    = "one node at a time, so the pair stays up: `pct reboot 122` on pve4. A changed lease after a reboot breaks the join (#376)"
+      purpose    = "osmunda k3s node (k3s-2) — Kubernetes platform, C01 phase 1 (lentago/.github#119). The in-guest k3s install/join was done by hand and is to be codified in this repo under #231; this layer owns only the container."
+      address    = "192.168.139.136 (DHCP, Firewalla reservation)"
+      restart    = "one node at a time, so the pair stays up: `pct reboot 122` on pve4. The lease is reserved on the Firewalla, so the address survives the reboot"
       docs       = "`terraform/k3s.tf`; lentago/.github#119"
       backup_job = null
     }

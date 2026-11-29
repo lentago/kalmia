@@ -50,8 +50,10 @@
 
 locals {
   k3s_nodes = {
-    "k3s-1" = { vm_id = 119, node_name = "pve5" }
-    "k3s-2" = { vm_id = 122, node_name = "pve4" }
+    # mac = live net0 hwaddr (pct config, 2026-11-29); must match exactly or the
+    # provider changes network_interface and reboots the node.
+    "k3s-1" = { vm_id = 119, node_name = "pve5", mac = "BC:24:11:CB:69:A2" }
+    "k3s-2" = { vm_id = 122, node_name = "pve4", mac = "BC:24:11:96:57:55" }
   }
 }
 
@@ -73,6 +75,7 @@ resource "proxmox_virtual_environment_container" "k3s" {
 
   cpu {
     cores = 4
+    units = local.guest_profiles.k8s_node.cpu_units
   }
 
   memory {
@@ -88,6 +91,8 @@ resource "proxmox_virtual_environment_container" "k3s" {
   network_interface {
     name   = "eth0"
     bridge = "vmbr0"
+    # Pinned so a rebuild keeps its lease and Firewalla device identity.
+    mac_address = each.value.mac
   }
 
   initialization {
@@ -102,8 +107,13 @@ resource "proxmox_virtual_environment_container" "k3s" {
       servers = ["192.168.139.1"]
     }
 
-    # DHCP on the LAN — leases/reservations are handled on the LAN DHCP server,
-    # not pinned here (unlike the imported static-IP service LXCs).
+    # DHCP on the LAN, with a Firewalla DHCP reservation per node (operator
+    # decision, #376, written 2026-11-28 to the hosts2 file and the redis
+    # policy:mac ipAllocation, per the firewalla-dhcp-reservation runbook):
+    #   k3s-1 (CT 119)  BC:24:11:CB:69:A2  192.168.139.25
+    #   k3s-2 (CT 122)  BC:24:11:96:57:55  192.168.139.136
+    # Each is the node's current lease, so no address changes. Keep the MACs
+    # above and the reservations in step: change one, change the other.
     ip_config {
       ipv4 {
         address = "dhcp"
