@@ -31,7 +31,8 @@
 resource "proxmox_virtual_environment_container" "android_bench" {
   node_name     = "pve4"
   vm_id         = 129
-  description   = "android-bench: disposable bench for one headless Android emulator, for the SMS spikes lentago/epigaea#607 and #608. /dev/kvm is passed through by hand as root@pam (dev0); see terraform/android-bench.tf. Retire when the spikes report (#381).\n"
+  description   = local.guest_notes["android_bench"]
+  tags          = local.guest_tags["android_bench"]
   unprivileged  = true
   started       = true
   start_on_boot = true

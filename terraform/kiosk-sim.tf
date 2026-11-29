@@ -14,7 +14,8 @@
 resource "proxmox_virtual_environment_container" "kiosk_sim" {
   node_name     = "pve4"
   vm_id         = 128
-  description   = "kiosk-sim: lab stand-in for a private kiosk product's hosting (Caddy + publisher timer). Contents provisioned by that product's repo, cpitzi/memory-aid lab/kiosk-sim.yml.\n"
+  description   = local.guest_notes["kiosk_sim"]
+  tags          = local.guest_tags["kiosk_sim"]
   unprivileged  = local.guest_profiles.service.unprivileged
   started       = true
   start_on_boot = local.guest_profiles.service.start_on_boot

@@ -36,7 +36,8 @@ locals {
 resource "proxmox_virtual_environment_container" "minecraft_runner" {
   node_name     = "pve4"
   vm_id         = 124
-  description   = "minecraft-runner — GitHub Actions runner for cpitzi/minecraft-builds (label minecraft): Chunker conversions checked on a Bedrock Dedicated Server, releases to pub.lan/minecraft. NAS mounts attached by the kalmia mount hook. Provisioned by minecraft-runner.yml (#293).\n"
+  description   = local.guest_notes["minecraft_runner"]
+  tags          = local.guest_tags["minecraft_runner"]
   unprivileged  = local.guest_profiles.ci_runner.unprivileged
   started       = true
   start_on_boot = local.guest_profiles.ci_runner.start_on_boot
@@ -130,7 +131,8 @@ resource "terraform_data" "minecraft_runner_mounts" {
 resource "proxmox_virtual_environment_container" "minecraft_runner_2" {
   node_name     = "pve4"
   vm_id         = 126
-  description   = "minecraft-runner-2 — second GitHub Actions runner for cpitzi/minecraft-builds (label minecraft), same shape and mounts as CT 124, so a release on one runner leaves the other for PR canaries. NAS mounts attached by the kalmia mount hook. Provisioned by minecraft-runner.yml (#318).\n"
+  description   = local.guest_notes["minecraft_runner_2"]
+  tags          = local.guest_tags["minecraft_runner_2"]
   unprivileged  = local.guest_profiles.ci_runner.unprivileged
   started       = true
   start_on_boot = local.guest_profiles.ci_runner.start_on_boot
@@ -220,7 +222,8 @@ resource "terraform_data" "minecraft_runner_2_mounts" {
 resource "proxmox_virtual_environment_container" "minecraft_runner_3" {
   node_name     = "pve3"
   vm_id         = 127
-  description   = "minecraft-runner-3 — third GitHub Actions runner for cpitzi/minecraft-builds (label minecraft), same shape and mounts as CT 124 and 126, on pve3 so runner capacity is not all on pve4. NAS mounts attached by the kalmia mount hook. Provisioned by minecraft-runner.yml (#320).\n"
+  description   = local.guest_notes["minecraft_runner_3"]
+  tags          = local.guest_tags["minecraft_runner_3"]
   unprivileged  = local.guest_profiles.ci_runner.unprivileged
   started       = true
   start_on_boot = local.guest_profiles.ci_runner.start_on_boot

@@ -84,7 +84,7 @@ fixes the rule, and the gap table holds each guest's number.
 | `onboot` | per guest: 102 on, 104 off | 102 is the always-on primary workspace. 104 is parked; autostarting it would overcommit pve5 (#356) |
 | `startup` | PVE default (no order) | Nothing on pve5 depends on a workstation's start order |
 | `protection` | on | Import-only guests whose disks hold unrecoverable state. PVE's flag blocks removing the VM or its disks from the UI and CLI, as `prevent_destroy` does for Terraform. Clear it first for a deliberate `qm disk move` (§ Protection) |
-| `tags` | `class-workstation`, `kalmia` | See § Class tags |
+| `tags` | `class-workstation`, `kalmia`, plus tier, area and backup | See § Tags and Notes |
 | `vga` | `std` (PVE default) | noVNC console for a desktop; no GPU passthrough |
 | `tablet` | on (PVE default) | Absolute pointer in the noVNC console |
 | `hotplug` | `network,disk,usb` (PVE default) | Online disk resize (used for #286). No CPU/memory hotplug: it needs NUMA and changes the topology |
@@ -345,24 +345,119 @@ So the two guest types get different targets:
   Both would fail on a protected CT. `prevent_destroy` stays the guard for
   import-only CTs.
 
-### Class tags
+### Tags and Notes
 
-Each guest carries two PVE tags: its class and its owner.
+PVE tags and Notes carry each guest's workload metadata (#384): what it is
+for, how much it matters, who enforces it, and what not to do to it. The
+values live in [`terraform/profiles.tf`](../terraform/profiles.tf): each class
+profile holds its class and owner tags, and `guest_meta` holds the rest per
+guest. `guest_tags` and `guest_notes` build each resource's `tags` and
+`description` from them. Tags and Notes are PVE fast-plug options and apply
+live on a running VM or CT. The provider sends them without a reboot or
+pending config (bpg/proxmox v0.115.0, `vmUpdate`/`containerUpdate`).
 
-| Class | Tags |
-|---|---|
-| Interactive workstation VM | `class-workstation`, `kalmia` |
-| Appliance VM | `class-appliance`, `kalmia` |
-| Disposable test VM | `class-testbed`, `kalmia` |
-| CI runner LXC | `class-ci-runner`, `kalmia` |
-| Agent worker LXC | `class-agent-worker`, `claytonia` |
-| Service LXC | `class-service`, `kalmia` |
-| Cluster-node LXC | `class-k8s-node`, `kalmia` |
+**Grammar.** PVE allows `[a-z0-9_][a-z0-9_+.-]*` (no `:` or `/`). A tag is
+`<dimension>-<value>`, except the owner and the flags, which stay bare so they
+read as words in the tree.
 
-The class shows in the PVE tree, and `grep -l class- /etc/pve/nodes/*/{qemu-server,lxc}/*.conf`
-finds every classified guest. Tags are PVE fast-plug options: they apply live
-on a running VM or CT. The provider sends them without rebooting
-(bpg/proxmox v0.115.0, `vmUpdate`/`containerUpdate`).
+| Dimension | Values | Per guest | Meaning |
+|---|---|---|---|
+| `class-` | `workstation`, `appliance`, `testbed`, `ci-runner`, `service`, `k8s-node`, `agent-worker` | exactly 1 | Which profile applies |
+| owner | `kalmia`, `claytonia` | exactly 1 | Which repo's Terraform enforces it: **never edit it live** |
+| `tier-` | `critical`, `standard`, `disposable` | exactly 1 | Maintenance order and how careful to be |
+| `area-` | `home`, `dev`, `infra`, `observability`, `web`, `automation`, `agents`, `k8s`, `minecraft`, `publishing` | exactly 1 | Groups the workloads that serve one purpose, across classes and nodes |
+| `backup-` | `4h`, `weekly`, `none` | exactly 1 | Which job covers it; mirrors [`backup-jobs.tf`](../terraform/backup-jobs.tf) |
+| flags | `no-migrate`, `usb-passthrough` | only where true | Hard constraints to see before acting |
+
+- **`tier-critical`:** an outage hits the household or blocks all infra
+  change: HAOS, the primary workstation, the Terraform apply runner and the
+  monitoring stack.
+- **`tier-standard`:** you'd notice within a day.
+- **`tier-disposable`:** rebuild or roll back freely.
+
+**Assignment.**
+
+| VMID | Guest | class | owner | tier | area | backup | flags |
+|---|---|---|---|---|---|---|---|
+| 100 | haos | appliance | kalmia | critical | home | 4h | no-migrate, usb-passthrough |
+| 102 | xubuntu-ws | workstation | kalmia | critical | dev | weekly | |
+| 104 | fedora-ws | workstation | kalmia | standard | dev | weekly | |
+| 105 | grafana-stack | service | kalmia | critical | observability | weekly | |
+| 113 | n8n | service | kalmia | standard | automation | weekly | |
+| 114 | pub | service | kalmia | standard | web | weekly | |
+| 115 | gha-runner | ci-runner | kalmia | critical | infra | weekly | |
+| 118 | brasenia | service | kalmia | standard | home | weekly | |
+| 119, 122 | k3s-1, k3s-2 | k8s-node | kalmia | standard | k8s | weekly | |
+| 120, 121 | xubuntu-test, fedora-xfce-test | testbed | kalmia | disposable | dev | weekly | |
+| 123 | pe-publish | ci-runner | kalmia | standard | publishing | weekly | |
+| 124, 126, 127 | minecraft-runner{,-2,-3} | ci-runner | kalmia | standard | minecraft | weekly | |
+| 125 | minecraft-lan | service | kalmia | standard | minecraft | weekly | |
+| 128 | kiosk-sim | service | kalmia | disposable | home | weekly | |
+| 129 | android-bench | testbed | kalmia | disposable | dev | weekly | |
+| 110 – 112, 116, 117 | claude-runner{,-2 … -5} | agent-worker | claytonia | standard | agents | weekly | |
+
+- **CT 129 `android-bench`** is in none of ADR-0007's classes. It is a
+  disposable bench, so it carries `class-testbed` on purpose, although the
+  testbed profile above is written for VMs. Its shape stays the literals in
+  [`android-bench.tf`](../terraform/android-bench.tf).
+- **VM 102** is tagged `backup-weekly` as #384 assigns it, but its job is
+  `workstation-daily` (`guests-weekly` excludes it). Its Notes name the real
+  job.
+- **Testbeds 120, 121:** `qm rollback … pristine` keeps the current
+  description but restores the snapshot's `tags`, so until #358 re-takes
+  `pristine` each rollback strips their tags and the next plan re-adds them.
+- **The claytonia workers** get their tags from lentago/claytonia
+  (claytonia#254). kalmia's token can't touch the `claytonia` pool's guests.
+- If the runner backup exclusion lands (#377), `backup-none` replaces `weekly`
+  on 110 – 112, 116, 117 and 123 – 127, in the same PR as the job change.
+
+**Order.** Terraform lists each guest's tags as class, owner, tier, area,
+backup, flags. bpg/proxmox v0.115.0 sorts tags before it writes them and
+ignores order in the diff, so PVE stores and shows them alphabetically,
+whatever the datacenter `ordering` says.
+
+**Colours.** The datacenter `tag-style` (`ordering=config,shape=full`, plus a
+`color-map`) is set from [`terraform/cluster-options.tf`](../terraform/cluster-options.tf)
+([README § Datacenter tag-style](../terraform/README.md#datacenter-tag-style)):
+
+| Tags | Background / text | Reading |
+|---|---|---|
+| `tier-critical` | `c62828` / `ffffff` | red |
+| `tier-standard` | `546e7a` / `ffffff` | slate |
+| `tier-disposable` | `bdbdbd` / `000000` | light grey |
+| `no-migrate`, `usb-passthrough` | `ef6c00` / `ffffff` | orange (constraint) |
+| `backup-none` | `9e9e9e` / `000000` | grey |
+| `backup-4h`, `backup-weekly` | `2e7d32` / `ffffff` | green |
+| `kalmia` | `1565c0` / `ffffff` | blue |
+| `claytonia` | `6a1b9a` / `ffffff` | purple |
+| `class-workstation` / `-appliance` / `-testbed` | `3949ab` / `ad1457` / `8d6e63`, text `ffffff` | indigo / raspberry / brown |
+| `class-ci-runner` / `-service` | `f9a825` / `00acc1`, text `000000` | amber / cyan |
+| `class-k8s-node` / `-agent-worker` | `9e9d24` / `ab47bc`, text `ffffff` | olive / orchid |
+| every `area-*` | `00695c` / `ffffff` | teal: the value is the information |
+
+`registered-tags` and `user-tag-access` stay at PVE's defaults (open).
+
+**Notes.** Every kalmia guest's `description` (Markdown, in the Summary
+panel) comes from one template:
+
+```markdown
+**<name>**: <one-line purpose>
+
+- **Class / tier:** <class> · <tier> · area <area>
+- **Owner:** kalmia `terraform/<file>.tf`. Don't edit this guest live.
+- **Address:** <IP> (<Firewalla reservation | static | DHCP>)
+- **Backup:** <job>
+- **Restart:** <procedure and caveats>
+- **Docs:** <repo path or issue>
+```
+
+The repo is public, so Notes carry no secrets, MACs or tokens: only what the
+docs already state. PVE strips trailing whitespace from a VM's description but
+keeps a CT's final newline, so a CT's Notes end in `\n` (the `vm` field in
+`guest_meta`) and neither type shows drift.
+
+`grep -l class- /etc/pve/nodes/*/{qemu-server,lxc}/*.conf` finds every
+classified guest.
 
 ## Apply behaviour reference (bpg/proxmox v0.115.0)
 
