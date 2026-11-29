@@ -52,8 +52,8 @@ resource "proxmox_virtual_environment_container" "pm_publish" {
   network_interface {
     name   = "eth0"
     bridge = "vmbr0"
-    # Pinned so a rebuild keeps its Firewalla device identity and its
-    # Quarantine approval (a new MAC starts in group 45, internet blocked).
+    # Pinned so a rebuild keeps its Firewalla device identity and any DHCP
+    # reservation for it. New-device quarantine is off, so no approval is needed.
     mac_address = "BC:24:11:7A:83:75"
   }
 

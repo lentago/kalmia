@@ -133,18 +133,21 @@ post-merge if it needs `root@pam`-only settings (see Rails below). Two layers:
 - **Public-repo hardening**: workflow approval is required for **all**
   external contributors (repo Actions setting); secrets are not exposed to
   fork-PR runs; the OIDC role trusts only `repo:lentago/kalmia:*` subs.
-- **Firewalla gotcha**: a brand-new guest lands in Device Access Protection
-  `learning` state (default-block + isolation — WAN IPv4 RST'd) until it's
-  classified. If a fresh guest can't reach the internet, check
-  `policy:mac:<MAC>` / `host:mac:<MAC>` on the Firewalla and see the fleet
-  memory; FireMain restart forces re-evaluation.
-- **Firewalla quarantine** (since 2026-10-22): New Device Quarantine also puts
-  every brand-new MAC in group 45 `Quarantine`, whose rule blocks internet
-  (LAN still works; outbound TCP is refused). First hit on a real guest:
-  CT 123 on 2026-10-29, within seconds of its create. `redis-cli hget
-  policy:mac:<MAC> tags` on the Firewalla shows `["45"]`. The owner approves
-  the device in the Firewalla app (device → group → remove Quarantine) before
-  any in-guest provisioning. Pin `mac_address` so a rebuild keeps the approval.
+- **Firewalla gotcha**: the Firewalla gives every new MAC a Device Access
+  Protection (`dap`) policy and classifies it. Early guests were held in a
+  `learning` state while that ran (default-block + isolation — WAN IPv4
+  RST'd). That has not been seen lately: CT 130, created 2026-11-29, got its
+  `dap` entry and reached the internet at once. If a fresh guest can't reach
+  the internet, check `policy:mac:<MAC>` / `host:mac:<MAC>` on the Firewalla
+  and see the fleet memory; a FireMain restart forces re-evaluation.
+- **Firewalla device identity**: New Device Quarantine is off
+  (`policy:system newDeviceTag` is `{"state":false}`, checked 2026-11-29). A
+  brand-new MAC gets no tag and reaches the internet at once, so a new guest
+  needs no approval before in-guest provisioning. If quarantine is ever turned
+  back on, a new MAC starts in group 45 `Quarantine` (no internet) until the
+  owner approves it in the Firewalla app (device → group → remove Quarantine).
+  Pin `mac_address` so a rebuild keeps the guest's Firewalla device identity
+  and any DHCP reservation for it.
 
 ## State
 

@@ -38,7 +38,7 @@ container, and was rejected:
   rename discipline: the guest's name, tags, Notes and docs would all say
   professional-endeavors. LXC 130 carries its own name.
 - **Cost.** Small: 1 GiB of pve4's memory and 8 GB of `local-lvm`, plus a
-  second registration and Quarantine approval at build time. The role, the
+  second registration at build time. The role, the
   guard and its tests are shared, not copied, so a guard fix lands on both.
 
 ## Job guard
@@ -113,13 +113,12 @@ the pve4 mount hook, which checks it against the node's allowlist
 1. **Guest and mount:** merged `terraform/pm-publish.tf` creates the CT and the
    apply attaches its mount. Check it from pve4:
    `pct exec 130 -- findmnt -t cifs`.
-2. **Firewalla:** the new MAC (`BC:24:11:7A:83:75`) is put in the Firewalla's
-   group 45 `Quarantine` (no internet) the moment it appears, so step 3 fails
-   until the device is approved in the Firewalla app (device → group → remove
-   Quarantine). The MAC is pinned in Terraform, so a rebuild keeps that
-   approval. The address comes from the Firewalla's DHCP pool; the runner only
-   dials out, so it needs no reservation. See `terraform/README.md`
-   § Runner notes.
+2. **Firewalla:** new-device quarantine is off (checked 2026-11-29), so the new
+   MAC (`BC:24:11:7A:83:75`) reaches the internet at once and needs no approval.
+   The MAC is pinned in Terraform, so a rebuild keeps the guest's Firewalla
+   device identity and any DHCP reservation for it. The address comes from the
+   Firewalla's DHCP pool; the runner only dials out, so it needs no reservation.
+   See `terraform/README.md` § Runner notes.
 3. **Provision**, on the container, with a registration token (valid one hour)
    minted from a workstation where `gh` can administer the repo. The token is
    needed only while the runner is unregistered. Later runs skip registration.
