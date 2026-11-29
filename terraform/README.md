@@ -15,7 +15,9 @@ own their capacity. kalmia keeps every other guest, including LXC 115
 Since #30 the layer also owns the cluster's two vzdump **backup jobs**
 ([`backup-jobs.tf`](backup-jobs.tf)) — the backup *policy* sits under the
 same drift detection as the guests it protects. Read that file's header
-before touching them: `guests-weekly` depends on its `exclude = ["100"]`.
+before touching them: `guests-weekly` backs up `all` guests except its `exclude`
+list (HAOS and xubuntu-ws, which have their own jobs, and the rebuildable CI
+runners and agent workers, #377).
 
 Suite boundary (2026-07-04): **kalmia = local infra, solidago = cloud infra.**
 
@@ -169,7 +171,6 @@ runs use the `cpitzi-iac` IAM credentials already on the workstation.
 | 126 | lxc | minecraft-runner-2 | pve4 | n/a — created BY this layer (#318) |
 | 127 | lxc | minecraft-runner-3 | pve3 | n/a — created BY this layer (#320) |
 | 128 | lxc | kiosk-sim | pve4 | n/a — created BY this layer |
-| 129 | lxc | android-bench | pve4 | n/a — created BY this layer (#379); disposable, retired when the spikes report (#381) |
 
 VM 100 (Home Assistant OS) is mission-critical and USB-pinned to pve3
 (Z-Wave/Zigbee/Matter radios; passthrough does not survive migration). It is
@@ -254,7 +255,6 @@ pipeline-recreatable guests unguarded so ordinary replacements still work.
 | minecraft-runner-2 CT 126 | `container.minecraft_runner_2` | no | Pipeline-recreatable, as minecraft-runner: the same two mount-hook mounts |
 | minecraft-runner-3 CT 127 | `container.minecraft_runner_3` | no | Pipeline-recreatable, as minecraft-runner: the same two mount-hook mounts, through pve3's hook |
 | kiosk-sim CT 128 | `container.kiosk_sim` | no | Pipeline-recreatable: token-created, no keyctl/bind mount; contents re-provisioned by cpitzi/memory-aid `lab/kiosk-sim.yml` |
-| android-bench CT 129 | `container.android_bench` | no | Pipeline-recreatable: token-created, no keyctl/bind mount. Its `/dev/kvm` passthrough (`dev0`) is root@pam-only and set by hand, so a rebuild needs `pct set 129 --dev0 /dev/kvm` again ([`android-bench.tf`](android-bench.tf)). Disposable: retired with #381 |
 
 Every container also carries `ignore_changes = [initialization[0].user_account]`
 ([`guest-ssh-key.tf`](guest-ssh-key.tf), #337). Changing `initialization`
@@ -315,6 +315,13 @@ involved. Only `tag-style` is written: `registered-tags` and
 `user-tag-access` stay at PVE's defaults. A new tag value needs a
 `tag_colors` entry, or it shows in PVE's hashed default colour. The taxonomy
 is in [`docs/guest-profiles.md` § Tags and Notes](../docs/guest-profiles.md#tags-and-notes).
+
+## Resource pools
+
+[`pools.tf`](pools.tf) puts guests in pools only through
+`proxmox_pool_membership` resources. It must **never** set `pool_id` on a VM or
+container resource: on a container that is `ForceNew` and destroys the guest
+(table and rule: [`docs/guest-profiles.md` § Pools](../docs/guest-profiles.md#pools)).
 
 ## Rails — non-`nesting` feature flags require root@pam pre-create
 
