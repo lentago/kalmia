@@ -61,7 +61,8 @@ jobs:
         profiles, bootstrap.sh and the root-level playbooks: `site.yml` for
         workstations, and one per server or host, such as pub, brasenia,
         pe-publish, pm-publish and pve-host; list the `*.yml` files at the
-        root for the full set) owns what is inside a machine's OS; Terraform
+        root for the full set, all playbooks except `requirements.yml`, the
+        Galaxy requirements file) owns what is inside a machine's OS; Terraform
         (`terraform/`, bpg/proxmox) owns Proxmox guest existence and shape and
         is applied from CI on merge. Focus your review on:
 
