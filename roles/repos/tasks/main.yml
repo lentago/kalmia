@@ -117,7 +117,9 @@
     # git module updates by running `git reset --hard origin/<current-branch>`,
     # which discards unpushed local commits on whatever branch the checkout
     # happens to be sitting on — verified destroying one on a feature branch
-    # that tracked a remote. This role clones; `pull-all` (shell role) updates.
+    # that tracked a remote. This role clones; `pull-all` (shell role) updates,
+    # and also clones repos created since the last play, with the same layout,
+    # aliases and skip list (kalmia#395) — keep the two in step.
     - name: Clone personal repositories
       ansible.builtin.git:
         repo: "https://github.com/{{ effective_github_user }}/{{ item }}.git"
