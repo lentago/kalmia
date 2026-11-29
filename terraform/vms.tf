@@ -21,8 +21,8 @@ resource "proxmox_virtual_environment_vm" "xubuntu_ws" {
   node_name           = "pve5"
   vm_id               = 102
   name                = "xubuntu-ws"
-  machine             = "q35"
-  scsi_hardware       = "virtio-scsi-single"
+  machine             = local.guest_profiles.workstation.machine
+  scsi_hardware       = local.guest_profiles.workstation.scsi_hardware
   on_boot             = true
   started             = true
   reboot_after_update = false
@@ -31,7 +31,7 @@ resource "proxmox_virtual_environment_vm" "xubuntu_ws" {
   # qemu-guest-agent is installed in the guest; this attaches its virtio
   # channel so vzdump can freeze the filesystem and PVE can run fstrim.
   agent {
-    enabled = true
+    enabled = local.guest_profiles.workstation.agent_enabled
   }
 
   # Sized as the session host for the Director and standing EMs (#286): 6 vCPU
@@ -47,9 +47,9 @@ resource "proxmox_virtual_environment_vm" "xubuntu_ws" {
   # mitigate MDS or Spectre v4. Every node's CPU exposes both (#365).
   cpu {
     cores   = 6
-    sockets = 1
-    type    = "Broadwell-noTSX-IBRS"
-    flags   = ["+md-clear", "+ssbd"]
+    sockets = local.guest_profiles.workstation.cpu_sockets
+    type    = local.guest_profiles.workstation.cpu_type
+    flags   = local.guest_profiles.workstation.cpu_flags
   }
 
   memory {
@@ -69,19 +69,19 @@ resource "proxmox_virtual_environment_vm" "xubuntu_ws" {
     datastore_id = "local-lvm"
     file_format  = "raw"
     size         = 96
-    iothread     = true
-    discard      = "on"
-    ssd          = true
+    iothread     = local.guest_profiles.workstation.disk.iothread
+    discard      = local.guest_profiles.workstation.disk.discard
+    ssd          = local.guest_profiles.workstation.disk.ssd
   }
 
   network_device {
     bridge      = "vmbr0"
     mac_address = "BC:24:11:15:3D:2A"
-    firewall    = true
+    firewall    = local.guest_profiles.workstation.nic_firewall
   }
 
   operating_system {
-    type = "l26"
+    type = local.guest_profiles.workstation.os_type
   }
 
   smbios {
@@ -116,15 +116,15 @@ resource "proxmox_virtual_environment_vm" "fedora_ws" {
   node_name           = "pve5"
   vm_id               = 104
   name                = "fedora-ws"
-  machine             = "q35"
-  scsi_hardware       = "virtio-scsi-single"
+  machine             = local.guest_profiles.workstation.machine
+  scsi_hardware       = local.guest_profiles.workstation.scsi_hardware
   on_boot             = false
   started             = true
   reboot_after_update = false
   boot_order          = ["scsi0", "net0"]
 
   agent {
-    enabled = true
+    enabled = local.guest_profiles.workstation.agent_enabled
   }
 
   # Broadwell-noTSX-IBRS, as on xubuntu-ws: superset of x86-64-v3 plus
@@ -133,9 +133,9 @@ resource "proxmox_virtual_environment_vm" "fedora_ws" {
   # mitigate MDS or Spectre v4. Every node's CPU exposes both (#365).
   cpu {
     cores   = 4
-    sockets = 1
-    type    = "Broadwell-noTSX-IBRS"
-    flags   = ["+md-clear", "+ssbd"]
+    sockets = local.guest_profiles.workstation.cpu_sockets
+    type    = local.guest_profiles.workstation.cpu_type
+    flags   = local.guest_profiles.workstation.cpu_flags
   }
 
   memory {
@@ -146,19 +146,19 @@ resource "proxmox_virtual_environment_vm" "fedora_ws" {
     interface    = "scsi0"
     datastore_id = "local-lvm"
     size         = 50
-    iothread     = true
-    discard      = "on"
-    ssd          = true
+    iothread     = local.guest_profiles.workstation.disk.iothread
+    discard      = local.guest_profiles.workstation.disk.discard
+    ssd          = local.guest_profiles.workstation.disk.ssd
   }
 
   network_device {
     bridge      = "vmbr0"
     mac_address = "BC:24:11:EF:FE:E1"
-    firewall    = true
+    firewall    = local.guest_profiles.workstation.nic_firewall
   }
 
   operating_system {
-    type = "l26"
+    type = local.guest_profiles.workstation.os_type
   }
 
   smbios {
@@ -196,21 +196,21 @@ resource "proxmox_virtual_environment_vm" "testbed" {
   node_name           = "pve5"
   vm_id               = each.value.vm_id
   name                = each.key
-  machine             = "q35"
-  scsi_hardware       = "virtio-scsi-single"
+  machine             = local.guest_profiles.testbed.machine
+  scsi_hardware       = local.guest_profiles.testbed.scsi_hardware
   on_boot             = false
   started             = false
   reboot_after_update = false
   boot_order          = ["scsi0"]
 
   agent {
-    enabled = true
+    enabled = local.guest_profiles.testbed.agent_enabled
   }
 
   cpu {
     cores   = 2
-    sockets = 1
-    type    = "x86-64-v2-AES"
+    sockets = local.guest_profiles.testbed.cpu_sockets
+    type    = local.guest_profiles.testbed.cpu_type
   }
 
   memory {
@@ -223,23 +223,23 @@ resource "proxmox_virtual_environment_vm" "testbed" {
     interface    = "scsi0"
     datastore_id = "local-lvm"
     size         = 32
-    iothread     = true
+    iothread     = local.guest_profiles.testbed.disk.iothread
   }
 
   network_device {
     bridge      = "vmbr0"
     mac_address = each.value.mac
-    firewall    = true
+    firewall    = local.guest_profiles.testbed.nic_firewall
   }
 
   serial_device {}
 
   vga {
-    type = "std"
+    type = local.guest_profiles.testbed.vga_type
   }
 
   operating_system {
-    type = "l26"
+    type = local.guest_profiles.testbed.os_type
   }
 
   smbios {
@@ -270,13 +270,13 @@ resource "proxmox_virtual_environment_vm" "haos" {
   vm_id               = 100
   name                = "haos"
   description         = "Home Assistant OS. USB-pinned to pve3 (radios 303a:831a, 303a:4001): never migrate. Cold restart only (qm reboot 100 on pve3). Managed by kalmia terraform/vms.tf."
-  machine             = "q35"
-  bios                = "ovmf"
-  scsi_hardware       = "virtio-scsi-single"
+  machine             = local.guest_profiles.appliance.machine
+  bios                = local.guest_profiles.appliance.bios
+  scsi_hardware       = local.guest_profiles.appliance.scsi_hardware
   on_boot             = true
   started             = true
   reboot_after_update = false
-  tablet_device       = false
+  tablet_device       = local.guest_profiles.appliance.tablet_device
   boot_order          = ["scsi0"]
 
   # Live-only field, not modelled by bpg/proxmox (checked at v0.115.0: the
@@ -294,7 +294,7 @@ resource "proxmox_virtual_environment_vm" "haos" {
   # inside the guest won't do it.
 
   agent {
-    enabled = true
+    enabled = local.guest_profiles.appliance.agent_enabled
   }
 
   # Broadwell-noTSX-IBRS instead of the QEMU kvm64 default (no SSE4.2, POPCNT,
@@ -307,9 +307,9 @@ resource "proxmox_virtual_environment_vm" "haos" {
   # mitigate MDS or Spectre v4. Every node's CPU exposes both (#365).
   cpu {
     cores   = 2
-    sockets = 1
-    type    = "Broadwell-noTSX-IBRS"
-    flags   = ["+md-clear", "+ssbd"]
+    sockets = local.guest_profiles.appliance.cpu_sockets
+    type    = local.guest_profiles.appliance.cpu_type
+    flags   = local.guest_profiles.appliance.cpu_flags
   }
 
   memory {
@@ -327,15 +327,15 @@ resource "proxmox_virtual_environment_vm" "haos" {
     interface    = "scsi0"
     datastore_id = "local-lvm"
     size         = 32
-    iothread     = true
-    discard      = "on"
-    ssd          = true
+    iothread     = local.guest_profiles.appliance.disk.iothread
+    discard      = local.guest_profiles.appliance.disk.discard
+    ssd          = local.guest_profiles.appliance.disk.ssd
   }
 
   network_device {
     bridge      = "vmbr0"
     mac_address = "02:8B:4F:E2:7B:AF"
-    firewall    = false
+    firewall    = local.guest_profiles.appliance.nic_firewall
   }
 
   serial_device {}
@@ -350,7 +350,7 @@ resource "proxmox_virtual_environment_vm" "haos" {
   }
 
   operating_system {
-    type = "l26"
+    type = local.guest_profiles.appliance.os_type
   }
 
   smbios {

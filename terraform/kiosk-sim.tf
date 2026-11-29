@@ -15,12 +15,12 @@ resource "proxmox_virtual_environment_container" "kiosk_sim" {
   node_name     = "pve4"
   vm_id         = 128
   description   = "kiosk-sim: lab stand-in for a private kiosk product's hosting (Caddy + publisher timer). Contents provisioned by that product's repo, cpitzi/memory-aid lab/kiosk-sim.yml.\n"
-  unprivileged  = true
+  unprivileged  = local.guest_profiles.service.unprivileged
   started       = true
-  start_on_boot = true
+  start_on_boot = local.guest_profiles.service.start_on_boot
 
   features {
-    nesting = true # systemd in an unprivileged Debian 12 guest
+    nesting = local.guest_profiles.service.features_nesting # systemd in an unprivileged Debian 12 guest
   }
 
   cpu {
