@@ -20,6 +20,7 @@ resource "proxmox_virtual_environment_container" "gha_runner" {
 
   cpu {
     cores = 2
+    units = local.guest_profiles.ci_runner.cpu_units
   }
 
   memory {
@@ -33,8 +34,9 @@ resource "proxmox_virtual_environment_container" "gha_runner" {
   }
 
   network_interface {
-    name   = "eth0"
-    bridge = "vmbr0"
+    name        = "eth0"
+    bridge      = "vmbr0"
+    mac_address = "BC:24:11:8E:DD:2D" # live net0 hwaddr (pct config 115, 2026-11-28); must match or CT 115 reboots
   }
 
   initialization {

@@ -282,9 +282,6 @@ Proposed rules:
    testbed pair}, never both. `vms.tf` already says so for 104.
 2. **LXC caps ≤ 2× RAM per node** (proposal). pve4 is at 1.95×, so a new pve4
    LXC needs a move or a resize first.
-   One exception, on purpose and temporary: CT 129 `android-bench` (6 GiB,
-   #379), a disposable bench that is not in the table above, takes pve4 to
-   66.5 GiB (2.14×) until it is retired (#381).
 
 **Thin pools.** Figures are from #366. **All ceilings below are proposals
 pending #366's trim experiment** (`fstrim` in xubuntu-ws, then re-measure pve5
@@ -396,13 +393,8 @@ read as words in the tree.
 | 124, 126, 127 | minecraft-runner{,-2,-3} | ci-runner | kalmia | standard | minecraft | none | |
 | 125 | minecraft-lan | service | kalmia | standard | minecraft | weekly | |
 | 128 | kiosk-sim | service | kalmia | disposable | home | weekly | |
-| 129 | android-bench | testbed | kalmia | disposable | dev | weekly | |
 | 110 – 112, 116, 117 | claude-runner{,-2 … -5} | agent-worker | claytonia | standard | agents | none | |
 
-- **CT 129 `android-bench`** is in none of ADR-0007's classes. It is a
-  disposable bench, so it carries `class-testbed` on purpose, although the
-  testbed profile above is written for VMs. Its shape stays the literals in
-  [`android-bench.tf`](../terraform/android-bench.tf).
 - **VM 102** is on its own `workstation-daily` job (`guests-weekly` excludes
   it), so it carries `backup-daily`.
 - **Testbeds 120, 121:** `qm rollback … pristine` keeps the current
@@ -461,6 +453,46 @@ keeps a CT's final newline, so a CT's Notes end in `\n` (the `vm` field in
 
 `grep -l class- /etc/pve/nodes/*/{qemu-server,lxc}/*.conf` finds every
 classified guest.
+
+### Pools
+
+Resource pools group the guests by purpose in the PVE tree's **Pool View**
+(#387). Tags filter, and pools group. A guest is in at most one pool. The pools
+and their membership live in [`terraform/pools.tf`](../terraform/pools.tf).
+
+| Pool | Comment | Members |
+|---|---|---|
+| `home` | Household: Home Assistant, the wall display, the kiosk | 100 haos, 118 brasenia, 128 kiosk-sim |
+| `dev` | Workstations, testbeds and benches | 102 xubuntu-ws, 104 fedora-ws, 120 xubuntu-test, 121 fedora-xfce-test |
+| `platform` | Shared services: observability, web, automation | 105 grafana-stack, 113 n8n, 114 pub |
+| `ci` | GitHub Actions runners | 115 gha-runner, 123 pe-publish, 124 minecraft-runner, 126 minecraft-runner-2, 127 minecraft-runner-3 |
+| `k8s` | k3s cluster nodes | 119 k3s-1, 122 k3s-2 |
+| `minecraft` | The LAN Minecraft server | 125 minecraft-lan |
+| `claytonia` | (owned by lentago/claytonia) | 110 – 112, 116, 117 |
+
+**Rule.** A guest's pool comes from its `guest_meta` entry, so a new guest
+gets a pool without a choice of its own:
+
+- class `ci_runner` (the `guest_meta` key; its tag is `class-ci-runner`) goes to `ci`;
+- otherwise the pool follows `area`: `home` → `home`, `dev` → `dev`,
+  `infra` / `observability` / `web` / `automation` / `publishing` →
+  `platform`, `k8s` → `k8s`, `minecraft` → `minecraft`.
+
+The mapping has no default: a guest whose area isn't mapped (for example
+`agents`), or a `guest_meta` key with no VMID in `pools.tf`, fails the plan.
+
+**How it's applied.** Only the `proxmox_virtual_environment_pool` and
+`proxmox_pool_membership` resources are used. No VM or CT resource sets
+`pool_id`: on a container it is `ForceNew` in bpg/proxmox v0.115.0 and would
+destroy the guest. Membership is stored in `user.cfg`, not in the guest config,
+so adding it touches no guest, and it survives a snapshot rollback (120, 121).
+Backup jobs select by `all` or VMID, not by pool, so they're unaffected. The
+pool is deliberately not in the Notes: adding it would re-update every guest.
+
+**Using Pool View.** In the web UI's resource tree, switch the view selector
+(top left) from *Server View* to *Pool View*: each pool is a folder with its
+guests. `pvesh get /pools` lists the pools, and `pvesh get /pools --poolid
+<id>` lists one pool's members.
 
 ## Apply behaviour reference (bpg/proxmox v0.115.0)
 

@@ -48,6 +48,7 @@ resource "proxmox_virtual_environment_container" "minecraft_runner" {
 
   cpu {
     cores = 4
+    units = local.guest_profiles.ci_runner.cpu_units
   }
 
   memory {
@@ -143,6 +144,7 @@ resource "proxmox_virtual_environment_container" "minecraft_runner_2" {
 
   cpu {
     cores = 4
+    units = local.guest_profiles.ci_runner.cpu_units
   }
 
   memory {
@@ -234,6 +236,7 @@ resource "proxmox_virtual_environment_container" "minecraft_runner_3" {
 
   cpu {
     cores = 4
+    units = local.guest_profiles.ci_runner.cpu_units
   }
 
   memory {
