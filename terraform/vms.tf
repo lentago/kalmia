@@ -116,7 +116,7 @@ resource "proxmox_virtual_environment_vm" "xubuntu_ws" {
 #     last started 2026-10-25), agent on ---
 #
 # pve5 memory budget (measured 2026-11-27, 31.1 GiB usable, 7.6 GiB swap):
-# VM 102 xubuntu-ws 16 GiB (balloon 0, ~16.1 in use) + CT 119 k3s-1 6 GiB
+# VM 102 xubuntu-ws 16 GiB (never ballooned, ~16.1 in use) + CT 119 k3s-1 6 GiB
 # (~1.3) + CT 105 grafana-stack 2 GiB (~0.2) + ~3.1 host overhead leaves
 # ~11.1 GiB available. Starting fedora-ws (8 GiB) leaves ~3 GiB; a testbed
 # run on top (VMs 120 + 121, 4 GiB each) exceeds physical RAM and the OOM
