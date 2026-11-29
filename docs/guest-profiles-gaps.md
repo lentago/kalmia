@@ -48,8 +48,7 @@ Codification starts with #370 (profiles as `locals`, plan shows no changes).
 | every kalmia CT | change | class `tags` | #384 (from #373, #374, #375) |
 | CI runners | change | `cpuunits` = 50 | #373 (PR #386) |
 | services, k3s nodes | codify-only | `cpuunits` = 100 | #374, #375 |
-| 115, 119, 122 | codify-only | MAC pin (value needed for 119, 122) | #373 (115, PR #386), #375 (119, 122) |
-| 119, 122 | decision needed | stable addressing (DHCP today) | #376 |
+| 115, 119, 122 | codify-only | MAC pin | #373 (115, PR #386), #375 (119, 122) |
 | 100 (appliance) | change | resource pool `home` (membership only, no guest diff) | #387 |
 | 102, 104 (workstation) | change | resource pool `dev` | #387 |
 | 120, 121 (testbed) | change | resource pool `dev` | #387 |
@@ -524,7 +523,7 @@ Moved here from *Service* (see the profiles doc).
 | `features` | `nesting=1,keyctl=1` | `nesting=1,keyctl=1` | `nesting=1,keyctl=1` | none |
 | Cores | 4 | 4 | 4 | none |
 | `cpulimit` | unset (0) | default `0` | 0 (PVE default) | none |
-| `cpuunits` | unset (100) | unset (computed: drift invisible) | 100 (PVE default, explicit) | codify-only |
+| `cpuunits` | unset (100) | `cpu_units = 100` (`k8s_node` profile) | 100 (PVE default, explicit) | codify-only (#375) |
 | Memory | 6144 | 6144 | 6144 | none |
 | Swap | 0 | 0 | 0 | none |
 | Rootfs size | 24G | 24 | 24G | none |
@@ -534,8 +533,8 @@ Moved here from *Service* (see the profiles doc).
 | `startup` | unset | unset | PVE default (none) | none |
 | `protection` | unset (0) | unset (`false`) | 0 (PVE default) | none |
 | `tags` | none | `guest_tags` (#384) | `class-k8s-node;kalmia` + tier, area, backup, flags | change (#384) |
-| Addressing | DHCP | `dhcp` | stable address (reservation or static) | decision needed |
-| MAC | (stripped from the inventory) | unset (computed) | pinned | codify-only (value needed) |
+| Addressing | DHCP | `dhcp`; reservation recorded in `k3s.tf` | stable address (Firewalla reservation, option 1 of #376) | none (reservation set outside Terraform, #376) |
+| MAC | `BC:24:11:CB:69:A2` (`pct config 119`, 2026-11-29) | `BC:24:11:CB:69:A2` | pinned | codify-only (#375) |
 | Node | pve5 | pve5 | pve5 (≠ k3s-2's node) | none |
 | Backup job | guests-weekly (`all`) | guests-weekly (`all = true`) | guests-weekly | none |
 
@@ -547,7 +546,7 @@ Moved here from *Service* (see the profiles doc).
 | `features` | `nesting=1,keyctl=1` | `nesting=1,keyctl=1` | `nesting=1,keyctl=1` | none |
 | Cores | 4 | 4 | 4 | none |
 | `cpulimit` | unset (0) | default `0` | 0 (PVE default) | none |
-| `cpuunits` | unset (100) | unset (computed: drift invisible) | 100 (PVE default, explicit) | codify-only |
+| `cpuunits` | unset (100) | `cpu_units = 100` (`k8s_node` profile) | 100 (PVE default, explicit) | codify-only (#375) |
 | Memory | 6144 | 6144 | 6144 | none |
 | Swap | 0 | 0 | 0 | none |
 | Rootfs size | 24G | 24 | 24G | none |
@@ -557,8 +556,8 @@ Moved here from *Service* (see the profiles doc).
 | `startup` | unset | unset | PVE default (none) | none |
 | `protection` | unset (0) | unset (`false`) | 0 (PVE default) | none |
 | `tags` | none | `guest_tags` (#384) | `class-k8s-node;kalmia` + tier, area, backup, flags | change (#384) |
-| Addressing | DHCP | `dhcp` | stable address (reservation or static) | decision needed |
-| MAC | (stripped from the inventory) | unset (computed) | pinned | codify-only (value needed) |
+| Addressing | DHCP | `dhcp`; reservation recorded in `k3s.tf` | stable address (Firewalla reservation, option 1 of #376) | none (reservation set outside Terraform, #376) |
+| MAC | `BC:24:11:96:57:55` (`pct config 122`, 2026-11-29) | `BC:24:11:96:57:55` | pinned | codify-only (#375) |
 | Node | pve4 | pve4 | pve4 (≠ k3s-1's node) | none |
 | Backup job | guests-weekly (`all`) | guests-weekly (`all = true`) | guests-weekly | none |
 
