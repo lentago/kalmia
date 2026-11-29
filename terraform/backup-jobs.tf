@@ -63,7 +63,7 @@ resource "proxmox_backup_job" "guests_weekly" {
   #   - VM 100 (HAOS, 4-hourly) and VM 102 (xubuntu-ws, daily): own jobs.
   #   - Agent workers 110-112, 116, 117: claytonia's guests, rebuilt from
   #     the forge image (cleared by claytonia's owner).
-  #   - CI runners 123, 124, 126, 127: rebuilt from the template plus their
+  #   - CI runners 123, 124, 126, 127, 130: rebuilt from the template plus their
   #     playbook; job state lives in GitHub and on the NAS (`backup-none`).
   # CT 115 (gha-runner, the apply runner) stays in: a restore beats a
   # rebuild there (operator decision on #377, 2026-11-28).
@@ -73,7 +73,7 @@ resource "proxmox_backup_job" "guests_weekly" {
   # to match the stored value. Dumps of excluded guests don't age out: the
   # operator prunes them from `neptune` by hand.
   all     = true
-  exclude = ["100", "102", "110", "111", "112", "116", "117", "123", "124", "126", "127"]
+  exclude = ["100", "102", "110", "111", "112", "116", "117", "123", "124", "126", "127", "130"]
 
   mode     = "snapshot"
   compress = "zstd"

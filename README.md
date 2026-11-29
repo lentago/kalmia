@@ -44,7 +44,7 @@ graph TB
     end
 
     FORGE["forge/ — substrate.sh\nbuilds versioned LXC templates"]
-    ANSIBLE["Ansible — separate plane\nsite.yml / pub.yml / brasenia.yml / pe-publish.yml / minecraft-runner.yml / minecraft-lan.yml\nidempotent roles provision inside each guest"]
+    ANSIBLE["Ansible — separate plane\nsite.yml / pub.yml / brasenia.yml / pe-publish.yml / pm-publish.yml / minecraft-runner.yml / minecraft-lan.yml\nidempotent roles provision inside each guest"]
 
     PR --> VALIDATE
     VALIDATE -->|"same-repo PRs only — fork PRs\nnever reach the LAN runner"| PLAN
@@ -301,7 +301,10 @@ carry no Ansible — see [`docs/pve-host.md`](docs/pve-host.md).
 The fourth: `pe-publish.yml` + the `pe_publish` role provision LXC 123, the
 self-hosted Actions runner that publishes `cpitzi/professional-endeavors` to
 pub.lan on every merge, the first guest to get its NAS bind mounts from the
-pipeline — see [`docs/pe-publish.md`](docs/pe-publish.md).
+pipeline — see [`docs/pe-publish.md`](docs/pe-publish.md). `pm-publish.yml`
+runs the same role with `cpitzi/personal-matters`' values on LXC 130, which
+publishes that repo to pub.lan/personal — see
+[`docs/pm-publish.md`](docs/pm-publish.md).
 
 The fifth: `minecraft-runner.yml` + the `minecraft_runner` role provision LXC
 124, 126 and 127, the self-hosted Actions runners for `cpitzi/minecraft-builds`: Chunker

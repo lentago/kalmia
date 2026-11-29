@@ -1,0 +1,15 @@
+---
+# ============================================================================
+# pm-publish — the cpitzi/personal-matters instance of this role, on LXC 130
+# (pve4, #391). Its publish.yml builds the MkDocs site from wiki/ into
+# /srv/www/personal (http://pub.lan/personal/), a NAS bind mount attached by
+# the kalmia mount hook. Loaded by pm-publish.yml with vars_from; everything
+# not set here (runner user and directory, agent version, group, allowed
+# workflow, ref and events) is the role default. See docs/pm-publish.md.
+# ============================================================================
+pe_publish_repo: cpitzi/personal-matters
+pe_publish_runner_name: pm-publish
+pe_publish_runner_labels: pm-publish
+pe_publish_token_env: PM_PUBLISH_RUNNER_TOKEN
+pe_publish_docs: docs/pm-publish.md
+pe_publish_guard_tag: pm-publish-job-guard

@@ -1,10 +1,10 @@
 #!/bin/bash
 # {{ ansible_managed }} (pe_publish role, #195)
 # ============================================================================
-# pe-publish-job-guard — the runner's job-started hook
+# {{ pe_publish_guard_tag }} — the runner's job-started hook
 # (ACTIONS_RUNNER_HOOK_JOB_STARTED in {{ pe_publish_runner_dir }}/.env).
-# The runner takes any job labelled pe-publish in {{ pe_publish_repo }}, and
-# a branch can edit any workflow to target it, or drop publish.yml's
+# The runner takes any job labelled {{ pe_publish_runner_labels }} in {{ pe_publish_repo }}, and
+# a branch can edit any workflow to target it, or drop {{ pe_publish_allowed_workflow | basename }}'s
 # main-only `if:`. So a job runs here only if it is exactly
 #
 #   {{ pe_publish_repo }}/{{ pe_publish_allowed_workflow }}@{{ pe_publish_allowed_ref }}
@@ -18,7 +18,7 @@
 # the job failed, and the runner still runs every later step whose condition
 # holds, so a branch could add `if: always()`. A SIGTERM makes the worker
 # shut down instead: it skips every remaining step without evaluating its
-# condition and fails the job. See docs/pe-publish.md § Job guard.
+# condition and fails the job. See {{ pe_publish_docs }} § Job guard.
 # ============================================================================
 # The worker cancels this step (SIGINT, then SIGTERM) as it shuts down; ignore
 # both so a refusal always gets as far as stopping the worker.
@@ -38,15 +38,15 @@ if [[ $event_allowed == true &&
       ${GITHUB_REPOSITORY:-} == '{{ pe_publish_repo }}' &&
       ${GITHUB_REF:-} == '{{ pe_publish_allowed_ref }}' &&
       ${GITHUB_WORKFLOW_REF:-} == "$allowed" ]]; then
-    echo "pe-publish-job-guard: allowed $allowed on $GITHUB_EVENT_NAME"
+    echo "{{ pe_publish_guard_tag }}: allowed $allowed on $GITHUB_EVENT_NAME"
     exit 0
 fi
 
 # Branch and file names reach the log and an annotation; keep them printable.
 got="${GITHUB_WORKFLOW_REF:-unset} (ref ${GITHUB_REF:-unset}, event ${GITHUB_EVENT_NAME:-unset})"
 got=${got//[^[:print:]]/?}
-logger -t pe-publish-job-guard "refused: $got" || true
-echo "::error title=pe-publish runner guard::Refused $got. This runner runs only $allowed."
+logger -t {{ pe_publish_guard_tag }} "refused: $got" || true
+echo "::error title={{ pe_publish_runner_name }} runner guard::Refused $got. This runner runs only $allowed."
 
 # The hook runs as a child of the Runner.Worker that is running this job.
 worker=$PPID
@@ -60,7 +60,7 @@ if [[ $worker -le 1 ]]; then
     # the runner user runs instead: the worker under whatever name it has now,
     # the listener and the service. svc.sh's unit has no Restart=, so the
     # runner stays offline until someone restarts it.
-    logger -p user.crit -t pe-publish-job-guard \
+    logger -p user.crit -t {{ pe_publish_guard_tag }} \
         "no Runner.Worker above $$; killing every {{ pe_publish_runner_user }} process, runner left offline" || true
     # From this unprivileged shell, kill -1 reaches every runner process but
     # this one, and as a builtin it has no binary to go missing. Only a manual

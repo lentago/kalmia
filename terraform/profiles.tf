@@ -71,7 +71,8 @@ locals {
       tags          = ["class-testbed", "kalmia"]
     }
 
-    # CTs 115 gha-runner, 123 pe-publish, 124/126/127 minecraft-runner{,-2,-3}
+    # CTs 115 gha-runner, 123 pe-publish, 124/126/127 minecraft-runner{,-2,-3},
+    # 130 pm-publish
     ci_runner = {
       unprivileged     = true
       start_on_boot    = true
@@ -324,6 +325,21 @@ locals {
       address    = "192.168.139.5 (static, below the DHCP pool)"
       restart    = "`pct reboot 123` on pve4, between jobs"
       docs       = "`docs/pe-publish.md`"
+      backup_job = null
+    }
+    pm_publish = {
+      name       = "pm-publish"
+      class      = "ci_runner"
+      vm         = false
+      file       = "pm-publish.tf"
+      tier       = "standard"
+      area       = "publishing"
+      backup     = "none"
+      flags      = []
+      purpose    = "GitHub Actions runner for cpitzi/personal-matters (label pm-publish): builds the wiki into pub.lan/personal. NAS mount attached by the kalmia mount hook (#391). Provisioned by pm-publish.yml."
+      address    = "DHCP"
+      restart    = "`pct reboot 130` on pve4, between jobs"
+      docs       = "`docs/pm-publish.md`"
       backup_job = null
     }
     minecraft_runner = {

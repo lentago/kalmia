@@ -28,7 +28,7 @@ guest moves:
 | Interactive workstation VM | 102 xubuntu-ws, 104 fedora-ws (parked) | A persistent desktop/dev host where people and Claude sessions work all day | kalmia |
 | Appliance VM with hardware passthrough | 100 haos | A vendor OS image bound to physical radios on one node, mission-critical at home | kalmia |
 | Disposable test VM | 120 xubuntu-test, 121 fedora-xfce-test | Reset to a `pristine` snapshot between provisioning runs ([`testbed.md`](testbed.md)) | kalmia |
-| CI runner LXC | 115 gha-runner, **123 pe-publish**, 124 minecraft-runner, 126 minecraft-runner-2, 127 minecraft-runner-3 | Run GitHub Actions jobs; rebuildable from template + playbook | kalmia |
+| CI runner LXC | 115 gha-runner, **123 pe-publish**, 124 minecraft-runner, 126 minecraft-runner-2, 127 minecraft-runner-3, 130 pm-publish | Run GitHub Actions jobs; rebuildable from template + playbook | kalmia |
 | Agent worker LXC | 110 – 112, 116, 117 (claude-runner 1 – 5) | Headless Claude workers taking queued jobs | **claytonia** (profile defined here, codified in lentago/claytonia `terraform/`) |
 | Service LXC | 105 grafana-stack, 113 n8n, 114 pub, 118 brasenia, 125 minecraft-lan, 128 kiosk-sim | A long-running LAN service other things depend on | kalmia |
 | Cluster-node LXC | 119 k3s-1, 122 k3s-2 | A member of the osmunda k3s cluster | kalmia |
@@ -167,7 +167,7 @@ Baseline for every LXC class unless a class says otherwise:
 | Addressing | static IP in Terraform: below the Firewalla DHCP pool (.2 – .9) if free, else in the pool with a Firewalla reservation for the pinned MAC, recorded in the `.tf` comment | Other things address these guests by IP. An in-pool static IP without a reservation can be leased away while the guest is down (#350) |
 | MAC | pinned in Terraform | The Firewalla's device identity, quarantine approval and reservation follow the MAC across a rebuild ([README § Runner notes](../terraform/README.md#runner-notes-lxc-115)) |
 
-### CI runner LXC — 115, 123, 124, 126, 127
+### CI runner LXC — 115, 123, 124, 126, 127, 130
 
 | Attribute | Target | Reason |
 |---|---|---|
@@ -237,7 +237,7 @@ write to `neptune`, in snapshot mode with zstd.
 | `guests-weekly` | Sun 03:00 | weekly 4, monthly 3 | `all` minus `exclude`: the parked workstation (104), testbeds, services, cluster nodes and the apply runner (115) |
 
 **Decided (#377, 2026-11-28):** `guests-weekly`'s `exclude` holds the CI
-runners other than 115 (123, 124, 126, 127) and the agent workers (110 – 112,
+runners other than 115 (123, 124, 126, 127, 130) and the agent workers (110 – 112,
 116, 117), besides 100 and 102. They are rebuildable from a template plus a
 playbook (or the forge image), and keep their state in GitHub and on the NAS.
 CT 115, the apply runner, stays in: a restore beats a rebuild. `all` +
@@ -393,6 +393,7 @@ read as words in the tree.
 | 124, 126, 127 | minecraft-runner{,-2,-3} | ci-runner | kalmia | standard | minecraft | none | |
 | 125 | minecraft-lan | service | kalmia | standard | minecraft | weekly | |
 | 128 | kiosk-sim | service | kalmia | disposable | home | weekly | |
+| 130 | pm-publish | ci-runner | kalmia | standard | publishing | none | |
 | 110 – 112, 116, 117 | claude-runner{,-2 … -5} | agent-worker | claytonia | standard | agents | none | |
 
 - **VM 102** is on its own `workstation-daily` job (`guests-weekly` excludes
@@ -403,7 +404,7 @@ read as words in the tree.
 - **The claytonia workers** get their tags from lentago/claytonia
   (claytonia#254). kalmia's token can't touch the `claytonia` pool's guests.
 - **`backup-none`** marks the guests `guests-weekly` excludes (#377): 123,
-  124, 126, 127 here, and 110 – 112, 116, 117 from claytonia#254. CT 115 stays
+  124, 126, 127, 130 here, and 110 – 112, 116, 117 from claytonia#254. CT 115 stays
   `backup-weekly`.
 
 **Order.** Terraform lists each guest's tags as class, owner, tier, area,
@@ -465,7 +466,7 @@ and their membership live in [`terraform/pools.tf`](../terraform/pools.tf).
 | `home` | Household: Home Assistant, the wall display, the kiosk | 100 haos, 118 brasenia, 128 kiosk-sim |
 | `dev` | Workstations, testbeds and benches | 102 xubuntu-ws, 104 fedora-ws, 120 xubuntu-test, 121 fedora-xfce-test |
 | `platform` | Shared services: observability, web, automation | 105 grafana-stack, 113 n8n, 114 pub |
-| `ci` | GitHub Actions runners | 115 gha-runner, 123 pe-publish, 124 minecraft-runner, 126 minecraft-runner-2, 127 minecraft-runner-3 |
+| `ci` | GitHub Actions runners | 115 gha-runner, 123 pe-publish, 124 minecraft-runner, 126 minecraft-runner-2, 127 minecraft-runner-3, 130 pm-publish |
 | `k8s` | k3s cluster nodes | 119 k3s-1, 122 k3s-2 |
 | `minecraft` | The LAN Minecraft server | 125 minecraft-lan |
 | `claytonia` | (owned by lentago/claytonia) | 110 – 112, 116, 117 |

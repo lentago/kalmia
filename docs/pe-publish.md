@@ -15,6 +15,10 @@ wall panes, so merges reach pub.lan without anyone opening a session.
 | Labels | `self-hosted`, `Linux`, `X64`, `pe-publish` |
 | Job guard | `/usr/local/bin/pe-publish-job-guard.sh`, the job-started hook (a script the runner runs before any of a job's steps): only `publish.yml` on `main`, started by a push or a dispatch, runs (see below) |
 
+The `pe_publish` role also builds LXC 130 `pm-publish`, the same runner for
+`cpitzi/personal-matters` with its own values, guest and guard
+([`docs/pm-publish.md`](pm-publish.md)). This page covers its default instance.
+
 It is deliberately not LXC 115 `gha-runner`. That runner holds this repo's
 `PROXMOX_VE_API_TOKEN` and runs the kalmia and claytonia applies, so a personal
 repo's workflows with write access to pub's web root don't run there.
@@ -95,7 +99,9 @@ starts the service again.
 [`tests/pe-publish-job-guard.sh`](../tests/pe-publish-job-guard.sh) renders the
 hook and runs it under fake runner process trees, as a throwaway uid in a fresh
 PID namespace: allowed jobs, every kind of refusal, and a tree with no
-`Runner.Worker`. CI runs it on every PR that touches the role
+`Runner.Worker`. It does that for each instance of the role (this one and
+pm-publish), and each guard must also refuse the other repo's `publish.yml`.
+CI runs it on every PR that touches the role
 (`.github/workflows/pe-publish-guard.yml`).
 
 **Residual gap:** a job cancelled after *Set up job* finishes but before the
@@ -140,13 +146,17 @@ and [`docs/pve-host.md` § Mount hook](pve-host.md#mount-hook).
 2. **Provision**, on the container, with a registration token (valid one hour)
    minted from a workstation where `gh` can administer the repo. The token is
    needed only while the runner is unregistered. Later runs skip registration.
+   It is piped to the container on stdin, so it never appears on a command
+   line: not in the workstation's shell history, and not in `ps` there or on
+   pve4.
 
    ```bash
-   TOKEN=$(gh api -X POST repos/cpitzi/professional-endeavors/actions/runners/registration-token -q .token)
-   ssh root@pve4 "pct exec 123 -- env LC_ALL=C.UTF-8 PE_PUBLISH_RUNNER_TOKEN=$TOKEN bash -lc '
-     apt-get update && apt-get install -y git ansible
-     git clone https://github.com/lentago/kalmia /opt/kalmia 2>/dev/null || git -C /opt/kalmia pull --ff-only
-     cd /opt/kalmia && ansible-playbook -i inventory/hosts.yml pe-publish.yml'"
+   gh api -X POST repos/cpitzi/professional-endeavors/actions/runners/registration-token -q .token |
+     ssh root@pve4 "pct exec 123 -- env LC_ALL=C.UTF-8 bash -lc '
+       read -r PE_PUBLISH_RUNNER_TOKEN && export PE_PUBLISH_RUNNER_TOKEN
+       apt-get update && apt-get install -y git ansible
+       git clone https://github.com/lentago/kalmia /opt/kalmia 2>/dev/null || git -C /opt/kalmia pull --ff-only
+       cd /opt/kalmia && ansible-playbook -i inventory/hosts.yml pe-publish.yml'"
    ```
 
 3. **Check:** the runner shows `online` under the repo's Settings → Actions →
