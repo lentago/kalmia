@@ -37,6 +37,19 @@
         signed_by: /etc/apt/keyrings/githubcli-archive-keyring.gpg
         state: present
 
+    # The workstation-bootstrap predecessor wrote a one-line github-cli.list for
+    # this same repository. It names the same keyring, so apt keeps working and
+    # only warns "Target ... is configured multiple times" for every index on
+    # every update (#409). That is why it is retired here and not with
+    # docker.list / vscode.list in the common role: those break apt outright and
+    # must go before the first apt call, while this one can wait until the
+    # deb822 source above exists, so gh never loses its only source on a host
+    # where this role is skipped.
+    - name: Retire the predecessor's one-line GitHub CLI source
+      ansible.builtin.file:
+        path: /etc/apt/sources.list.d/github-cli.list
+        state: absent
+
     - name: Install gh
       ansible.builtin.apt:
         name: gh
