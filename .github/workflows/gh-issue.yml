@@ -1,0 +1,28 @@
+# ============================================================================
+# gh-issue — runs tests/gh-issue.sh (#407): the gh-issue helper against a stub
+# gh, with and without an issue type.
+# Path-filtered, so it must never become a required check: a required check
+# whose workflow never triggers holds every other PR at "Expected".
+# ============================================================================
+name: gh-issue
+
+on:
+  pull_request:
+    types: [opened, synchronize, ready_for_review, reopened]
+    paths:
+      - "roles/shell/templates/gh-issue.j2"
+      - "tests/gh-issue.sh"
+      - ".github/workflows/gh-issue.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  gh-issue:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Run the helper tests
+        run: tests/gh-issue.sh

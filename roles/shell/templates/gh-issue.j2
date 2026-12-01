@@ -1,10 +1,19 @@
 #!/usr/bin/env bash
 # gh-issue — Create GitHub issues without shell-escape drama.
 # Dependencies: gh
-# Usage: gh-issue <repo> <title> <body-file>
-#        gh-issue <repo> <title> < body.md
-#        cat body.md | gh-issue <repo> <title>
+# Usage: gh-issue [--type <name>] <repo> <title> <body-file>
+#        gh-issue [--type <name>] <repo> <title> < body.md
+#        cat body.md | gh-issue [--type <name>] <repo> <title>
 #   GH_ISSUE_DEFAULT_REPO   when set, <repo> may be omitted
+#   GH_ISSUE_TYPE           the issue type when --type is not given
+#
+# Issue types (kalmia#407): every lentago issue gets one of the org's four
+# types (Bug, Feature, Risk, Debt; shared-workflows/CLAUDE.md, "Issue types").
+# The name is checked against the owner's types before anything is filed, so a
+# typo or a personal repo (types exist only for organizations) files nothing.
+# The issue is then filed and typed in two calls: `gh issue create --type`
+# files the issue before it sets the type, so a failure there would leave an
+# untyped issue behind an error, and a re-run would file it twice.
 #
 # ANSIBLE MANAGED — kalmia roles/shell. Local edits are overwritten on the next
 # run; change roles/shell/templates/gh-issue.j2 instead.
@@ -13,15 +22,55 @@ set -euo pipefail
 print_usage() {
     cat >&2 <<'EOF'
 Usage:
-  gh-issue <repo> <title> <body-file>
-  gh-issue <repo> <title> < body.md
-  cat body.md | gh-issue <repo> <title>
+  gh-issue [--type <name>] <repo> <title> <body-file>
+  gh-issue [--type <name>] <repo> <title> < body.md
+  cat body.md | gh-issue [--type <name>] <repo> <title>
 
 With GH_ISSUE_DEFAULT_REPO set:
-  gh-issue <title> <body-file>
-  gh-issue <title> < body.md
+  gh-issue [--type <name>] <title> <body-file>
+  gh-issue [--type <name>] <title> < body.md
+
+--type <name>  the issue type; GH_ISSUE_TYPE sets a default. The lentago org
+               has four: Bug, Feature, Risk, Debt (one per issue; when two
+               fit, Risk wins, then Bug, Feature, Debt). Types exist only for
+               organizations, so leave it off for a personal repo.
 EOF
 }
+
+# Options come before the positional arguments.
+type="${GH_ISSUE_TYPE:-}"
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --type)
+            if [[ $# -lt 2 || -z "$2" ]]; then
+                print_usage; exit 2
+            fi
+            type="$2"
+            shift 2
+            ;;
+        --type=*)
+            type="${1#--type=}"
+            if [[ -z "$type" ]]; then
+                print_usage; exit 2
+            fi
+            shift
+            ;;
+        -h | --help)
+            print_usage; exit 0
+            ;;
+        --)
+            shift
+            break
+            ;;
+        -*)
+            echo "error: unknown option: $1" >&2
+            print_usage; exit 2
+            ;;
+        *)
+            break
+            ;;
+    esac
+done
 
 # Parse repo and title, supporting an optional GH_ISSUE_DEFAULT_REPO fallback.
 # After this block, positional args are shifted so $@ holds only the optional
@@ -69,4 +118,38 @@ else
     body_file="$tmp"
 fi
 
-gh issue create --repo "$repo" --title "$title" --body-file "$body_file"
+if [[ -z "$type" ]]; then
+    gh issue create --repo "$repo" --title "$title" --body-file "$body_file"
+    exit 0
+fi
+
+# Check the type before filing anything. Nothing has been filed if this fails,
+# so a re-run is safe.
+owner="${repo%%/*}"
+if [[ "$owner" == "$repo" ]]; then
+    echo "error: --type needs <repo> as owner/name, got: $repo" >&2
+    exit 2
+fi
+if ! known=$(gh api "orgs/$owner/issue-types" \
+        --jq '.[] | select(.is_enabled) | .name'); then
+    echo "error: could not read the issue types of $owner (gh's error is above). A personal" \
+         "account has none; otherwise check the token and retry. Nothing was filed." >&2
+    exit 2
+fi
+if [[ -z "$known" ]]; then
+    echo "error: $owner has no enabled issue types; leave --type off. Nothing was filed." >&2
+    exit 2
+fi
+if ! grep -qxF -- "$type" <<<"$known"; then
+    echo "error: $owner has no issue type named '$type'; it has: $(paste -sd, <<<"$known" | sed 's/,/, /g')." \
+         "Nothing was filed." >&2
+    exit 2
+fi
+
+url=$(gh issue create --repo "$repo" --title "$title" --body-file "$body_file")
+echo "$url"
+if ! gh issue edit "$url" --type "$type" >/dev/null; then
+    echo "error: filed $url, but its type was not set. Do not re-run (that would file it" \
+         "twice); set it with: gh issue edit $url --type $type" >&2
+    exit 1
+fi
