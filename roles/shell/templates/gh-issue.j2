@@ -132,8 +132,12 @@ if [[ "$owner" == "$repo" ]]; then
 fi
 if ! known=$(gh api "orgs/$owner/issue-types" \
         --jq '.[] | select(.is_enabled) | .name'); then
-    echo "error: could not read the issue types of $owner (issue types exist only" \
-         "for organizations); nothing was filed" >&2
+    echo "error: could not read the issue types of $owner (gh's error is above). A personal" \
+         "account has none; otherwise check the token and retry. Nothing was filed." >&2
+    exit 2
+fi
+if [[ -z "$known" ]]; then
+    echo "error: $owner has no enabled issue types; leave --type off. Nothing was filed." >&2
     exit 2
 fi
 if ! grep -qxF -- "$type" <<<"$known"; then

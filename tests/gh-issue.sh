@@ -29,7 +29,7 @@ echo "$*" >>"$STUB_LOG"
 case "$1 $2" in
     "api orgs/"*)
         [[ -n "${STUB_TYPES+x}" ]] || { echo "HTTP 404" >&2; exit 1; }
-        printf '%s\n' $STUB_TYPES ;;
+        [[ -z "$STUB_TYPES" ]] || printf '%s\n' $STUB_TYPES ;;
     "issue create") echo "https://github.com/lentago/kalmia/issues/999" ;;
     "issue edit") [[ -z "${STUB_EDIT_FAIL:-}" ]] || exit 1 ;;
 esac
@@ -91,7 +91,13 @@ check "type names match exactly" test "$rc" = 2 -a "$(calls 'issue create')" = 0
 
 unset STUB_TYPES
 run --type Risk cpitzi/some-repo "A title" "$tmp/body.md"
-check "owner without types: exit 2, nothing filed" test "$rc" = 2 -a "$(calls 'issue create')" = 0
+check "types unreadable: exit 2, nothing filed" test "$rc" = 2 -a "$(calls 'issue create')" = 0
+check "types unreadable: does not guess why" grep -q "check the token and retry" "$tmp/err"
+
+export STUB_TYPES=""
+run --type Risk lentago/kalmia "A title" "$tmp/body.md"
+check "no enabled types: exit 2, nothing filed" test "$rc" = 2 -a "$(calls 'issue create')" = 0
+check "no enabled types: says so" grep -q "has no enabled issue types" "$tmp/err"
 export STUB_TYPES="Bug Feature Risk Debt"
 
 run --type Risk kalmia "A title" "$tmp/body.md"
