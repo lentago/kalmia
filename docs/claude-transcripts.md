@@ -13,7 +13,7 @@ bullpen's. Rollout tracked in lentago/betula#161.
 |---|---|
 | `/opt/betula/src` | betula checked out at `claude_transcripts_version` (a full commit sha) |
 | `/opt/betula/claude-code/` | the client, copied from that checkout (same layout as `install.sh --apply`) |
-| `/etc/claude-code/managed-settings.d/60-betula-transcripts.json` | the hook, machine-wide. Merges with `viewer_host`'s `managed-settings.json` (both run on the ThinkPad, verified 2026-11-22) |
+| `/etc/claude-code/managed-settings.d/60-betula-transcripts.json` | the hook, machine-wide. A drop-in loads on its own; no `managed-settings.json` is needed beside it |
 | `/etc/systemd/system/betula-cc-sync.{service,timer}` | `cc-transcripts sync --all` every 15 minutes, as the user, for sessions the hook missed |
 | `~/.local/state/betula-cc/.seeded` | marks the one-time seed. A host with existing cursors (a hand install) keeps them |
 | `/etc/betula/` | the directory only. **Ansible never writes the env file** |
