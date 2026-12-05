@@ -87,6 +87,21 @@
     - director
   become: false
 
+# standing's lean MCP set for EMs (STANDING_EM_MCP); see standing_em_mcp_servers.
+- name: Ensure the standing config directory exists
+  ansible.builtin.file:
+    path: "{{ target_home }}/.config/standing"
+    state: directory
+    mode: "0755"
+  become: false
+
+- name: Render the EMs' MCP config
+  ansible.builtin.copy:
+    content: "{{ {'mcpServers': standing_em_mcp_servers} | to_nice_json }}\n"
+    dest: "{{ target_home }}/.config/standing/em-mcp.json"
+    mode: "0644"
+  become: false
+
 # --- The Director's /em skill ----------------------------------------------------
 # The procedure the Engineering Director (the Claude session whose cwd is the
 # Lentago fleet root) follows to start, show, hide and dispatch to standing EMs.

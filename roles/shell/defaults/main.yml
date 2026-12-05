@@ -24,3 +24,17 @@ standing_colors:
   drosera: 355          # sundew red
   dotgithub: neutral    # the org meta-repo
 standing_director_accent: "#E0A81C"   # anther gold, the brand's single accent
+
+# standing: the MCP servers every EM starts with, rendered to
+# ~/.config/standing/em-mcp.json and passed under --strict-mcp-config, so an EM
+# loads only these: none of the user's, the plugins' or claude.ai's. Each local
+# (stdio) server is a process per EM: GitHub in Docker, Grafana, Playwright twice
+# and Context7 came to ~200 MB an EM, and 24 EMs overran xubuntu-ws on 2026-12-05.
+# Keep this to remote (http) servers that need no secret. Context7's hosted
+# endpoint is the same docs service as the npx one, with no local process. An EM
+# that needs more starts with `standing up <repo> --full-mcp`. The Director is
+# not affected.
+standing_em_mcp_servers:
+  context7:
+    type: http
+    url: https://mcp.context7.com/mcp
