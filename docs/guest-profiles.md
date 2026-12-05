@@ -25,7 +25,7 @@ guest moves:
 
 | Class | Guests | Purpose | Owner |
 |---|---|---|---|
-| Interactive workstation VM | 102 xubuntu-ws, 104 fedora-ws (parked) | A persistent desktop/dev host where people and Claude sessions work all day | kalmia |
+| Interactive workstation VM | 102 xubuntu-ws (104 fedora-ws retired 2026-12-05) | A persistent desktop/dev host where people and Claude sessions work all day | kalmia |
 | Appliance VM with hardware passthrough | 100 haos | A vendor OS image bound to physical radios on one node, mission-critical at home | kalmia |
 | Disposable test VM | 120 xubuntu-test, 121 fedora-xfce-test | Reset to a `pristine` snapshot between provisioning runs ([`testbed.md`](testbed.md)) | kalmia |
 | CI runner LXC | 115 gha-runner, **123 pe-publish**, 124 minecraft-runner, 126 minecraft-runner-2, 127 minecraft-runner-3, 130 pm-publish | Run GitHub Actions jobs; rebuildable from template + playbook | kalmia |
@@ -56,15 +56,15 @@ Columns: **Target** is the value every guest of the class should have;
 **Reason** ties it to the class's purpose. "Sized per guest" means the class
 fixes the rule, and the gap table holds each guest's number.
 
-### Interactive workstation VM — 102, 104
+### Interactive workstation VM — 102
 
 | Attribute | Target | Reason |
 |---|---|---|
 | CPU model | `Broadwell-noTSX-IBRS` | A superset of x86-64-v3 (AVX2/BMI/FMA for ripgrep, zstd, numpy) that adds PCLMULQDQ (8× AES-GCM) and PCID (cheaper syscalls under PTI). It starts with `enforce` on every node, so a cold start elsewhere shows the same CPU (#354, #361) |
 | CPU flags | `+md-clear;+ssbd` | Lets the guest kernel mitigate MDS and Spectre v4 for its own user space, where package installs and agent sessions run all day (#365, in flight) |
-| Cores / sockets | 1 socket, cores sized per guest (102: 6, 104: 4), at most the node's 6 cores | pve5 is a single-socket, non-SMT i5-8500T; one socket keeps the guest topology true to the host (#286, #356) |
+| Cores / sockets | 1 socket, cores sized per guest (102: 6), at most the node's 6 cores | pve5 is a single-socket, non-SMT i5-8500T; one socket keeps the guest topology true to the host (#286, #356) |
 | NUMA | off (PVE default) | Single-socket host; NUMA is only needed for CPU/memory hotplug, which this class doesn't use |
-| Memory | sized per guest (102: 16 GiB, 104: 8 GiB), counted in full in the node budget | A workstation's working set is the whole allocation; the pve5 budget (below) assumes it is resident |
+| Memory | sized per guest (102: 24 GiB), counted in full in the node budget | A workstation's working set is the whole allocation; the pve5 budget (below) assumes it is resident |
 | Balloon | `floating` = `dedicated` (balloon device present, never inflated) | The same behaviour as PVE's default (no `balloon` line), but visible to Terraform, which reads "unset" and `balloon=0` alike as `floating = 0`. The device reports guest-side usage to PVE. 102 ran with `balloon=0` (device off) until #371 adopted this target for it (option (b), 2026-11-28); on 102 the change stays pending until its next cold restart, because the balloon device can't be hotplugged |
 | Machine | `q35` | PCIe topology; what both guests were installed on |
 | BIOS | SeaBIOS (PVE default) | Both are installed BIOS-boot. Moving to OVMF needs an EFI disk and a bootloader change and buys a desktop nothing |
@@ -81,7 +81,7 @@ fixes the rule, and the gap table holds each guest's number.
 | NIC multiqueue | off (PVE default) | Interactive SSH/git/HTTP traffic doesn't saturate one queue. Changing `queues` hot-unplugs the NIC |
 | Guest agent | on | vzdump's freeze/thaw for `workstation-daily`; PVE reads IPs and can run fstrim |
 | Agent `fstrim_cloned_disks` | off (PVE default) | Fires only after a clone or disk move. Routine trim is the guest's `fstrim.timer`, set in the Ansible layer (#366 ask 3) |
-| `onboot` | per guest: 102 on, 104 off | 102 is the always-on primary workspace. 104 is parked; autostarting it would overcommit pve5 (#356) |
+| `onboot` | on | 102 is the always-on primary workspace |
 | `startup` | PVE default (no order) | Nothing on pve5 depends on a workstation's start order |
 | `protection` | on | Import-only guests whose disks hold unrecoverable state. PVE's flag blocks removing the VM or its disks from the UI and CLI, as `prevent_destroy` does for Terraform. Clear it first for a deliberate `qm disk move` (§ Protection) |
 | `tags` | `class-workstation`, `kalmia`, plus tier, area and backup | See § Tags and Notes |
@@ -234,7 +234,7 @@ write to `neptune`, in snapshot mode with zstd.
 |---|---|---|---|
 | `haos-4h` | every 4 h | last 12, daily 7, weekly 4, monthly 3 | Appliance (100) |
 | `workstation-daily` | 02:00 | daily 7, weekly 4, monthly 3 | Primary workstation (102) |
-| `guests-weekly` | Sun 03:00 | weekly 4, monthly 3 | `all` minus `exclude`: the parked workstation (104), testbeds, services, cluster nodes and the apply runner (115) |
+| `guests-weekly` | Sun 03:00 | weekly 4, monthly 3 | `all` minus `exclude`: testbeds, services, cluster nodes and the apply runner (115) |
 
 **Decided (#377, 2026-11-28):** `guests-weekly`'s `exclude` holds the CI
 runners other than 115 (123, 124, 126, 127, 130) and the agent workers (110 – 112,
@@ -272,14 +272,15 @@ cap, not a reservation.
 |---|---|---|---|---|
 | pve3 | 8 GiB (100) | 10 GiB (127) | 31.1 GiB | 6.9 GiB |
 | pve4 | — | 60.5 GiB (1.95× RAM) | 31.1 GiB | 5.6 GiB |
-| pve5 | 16 (102) + 8 (104) + 8 (120, 121) = 32 GiB | 8 GiB (105, 119) | 31.1 GiB | 17.4 GiB |
+| pve5 | 24 (102) + 8 (120, 121) = 32 GiB | 8 GiB (105, 119) | 31.1 GiB | 19.2 GiB (2026-12-05, 102 at 16 GiB); ~28.4 with 102 fully resident at 24 |
 
 Proposed rules:
 
 1. **VMs fit in RAM.** The VM memory of every guest that can run at the same
    time, plus the LXCs' in-use memory, plus 4 GiB for the host, must stay at
-   or under physical RAM. On pve5 that allows 102 plus *one* of {104, the
-   testbed pair}, never both. `vms.tf` already says so for 104.
+   or under physical RAM. On pve5, with 102 at 24 GiB, that allows 102 alone
+   (24 + 1.2 LXC anon + 4 = 29.3 of 31.1 GiB): the testbed pair no longer
+   fits beside it. `vms.tf` says so on 102.
 2. **LXC caps ≤ 2× RAM per node** (proposal). pve4 is at 1.95×, so a new pve4
    LXC needs a move or a resize first.
 
@@ -304,7 +305,7 @@ writes):
 
 | Attribute | On | Why |
 |---|---|---|
-| `started` | VMs 102, 104, 120, 121 | Power is operator- or test-loop-driven. HAOS and every LXC keep enforced power: restarting those is desired state |
+| `started` | VMs 102, 120, 121 | Power is operator- or test-loop-driven. HAOS and every LXC keep enforced power: restarting those is desired state |
 | `operating_system` | every LXC | `template_file_id` is create-only and can't be reconciled on an imported guest |
 | `initialization[0].user_account` | every kalmia LXC | ForceNew. The dev-host key reaches only created or rebuilt guests (#337) |
 | `mount_point` | 114 and the hook-mounted CTs (123 – 127) | Bind mounts are root@pam-only; the token would get HTTP 403. The mount map and the node allowlist are the source of truth |
@@ -336,7 +337,7 @@ PVE's `protection` flag is checked in these places (qemu-server
 
 So the two guest types get different targets:
 
-- **VMs: on for every import-only VM** (100, 102, 104, 120, 121). It guards
+- **VMs: on for every import-only VM** (100, 102, 120, 121). It guards
   the disks against a UI or CLI removal that `prevent_destroy` can't see. A
   deliberate disk move (for example a testbed move under #366) clears the flag
   in the same change.
@@ -381,7 +382,6 @@ read as words in the tree.
 |---|---|---|---|---|---|---|---|
 | 100 | haos | appliance | kalmia | critical | home | 4h | no-migrate, usb-passthrough |
 | 102 | xubuntu-ws | workstation | kalmia | critical | dev | daily | |
-| 104 | fedora-ws | workstation | kalmia | standard | dev | weekly | |
 | 105 | grafana-stack | service | kalmia | critical | observability | weekly | |
 | 113 | n8n | service | kalmia | standard | automation | weekly | |
 | 114 | pub | service | kalmia | standard | web | weekly | |
@@ -464,7 +464,7 @@ and their membership live in [`terraform/pools.tf`](../terraform/pools.tf).
 | Pool | Comment | Members |
 |---|---|---|
 | `home` | Household: Home Assistant, the wall display, the kiosk | 100 haos, 118 brasenia, 128 kiosk-sim |
-| `dev` | Workstations, testbeds and benches | 102 xubuntu-ws, 104 fedora-ws, 120 xubuntu-test, 121 fedora-xfce-test |
+| `dev` | Workstations, testbeds and benches | 102 xubuntu-ws, 120 xubuntu-test, 121 fedora-xfce-test |
 | `platform` | Shared services: observability, web, automation | 105 grafana-stack, 113 n8n, 114 pub |
 | `ci` | GitHub Actions runners | 115 gha-runner, 123 pe-publish, 124 minecraft-runner, 126 minecraft-runner-2, 127 minecraft-runner-3, 130 pm-publish |
 | `k8s` | k3s cluster nodes | 119 k3s-1, 122 k3s-2 |

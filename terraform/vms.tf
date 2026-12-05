@@ -39,7 +39,7 @@ resource "proxmox_virtual_environment_vm" "xubuntu_ws" {
   }
 
   # Sized as the session host for the Director and standing EMs (#286): 6 vCPU
-  # on one socket, matching pve5's single-socket i5-8500T, and 16 GiB. NUMA and
+  # on one socket, matching pve5's single-socket i5-8500T, and 24 GiB. NUMA and
   # CPU/memory hotplug are off, so a resize lands as pending config and takes
   # effect only on a PVE-side restart (`qm reboot 102`), never a guest reboot.
   #
@@ -62,9 +62,20 @@ resource "proxmox_virtual_environment_vm" "xubuntu_ws" {
   # same as unset. Enabling the device isn't hotpluggable: the apply leaves
   # it pending until a cold `qm reboot 102`, batched with #365's CPU flags
   # (#371, option (b)).
+  #
+  # 16 -> 24 GiB on 2026-12-05: 24 EMs started at once filled 16 GiB and swap.
+  # The 8 GiB came from retiring fedora-ws (104). pve5 budget, measured
+  # 2026-12-05 (31.1 GiB physical, 7.6 GiB swap): 11.9 GiB available with 102
+  # at 16 GiB (15.1 resident), so a fully resident 102 at 24 GiB leaves ~2.7.
+  # Rule 1 (docs/guest-profiles.md): 24 + LXC anon in use (CT 119 1.1, CT 105
+  # 0.2; their 6 + 2 GiB caps are ceilings, not use) + 4 host = 29.3 of 31.1.
+  # The testbed pair (VMs 120 + 121, 4 GiB each) no longer fits beside 102: a
+  # testbed run would exceed physical RAM, and the OOM killer takes VM 102's
+  # kvm first. Check headroom before starting a testbed, resizing, or adding
+  # any pve5 guest.
   memory {
-    dedicated = 16384
-    floating  = 16384
+    dedicated = 24576
+    floating  = 24576
   }
 
   vga {
@@ -112,90 +123,19 @@ resource "proxmox_virtual_environment_vm" "xubuntu_ws" {
   }
 }
 
-# --- fedora-ws (104): parked, operator-started (on_boot = false; stopped,
-#     last started 2026-10-25), agent on ---
+# --- fedora-ws (104): retired 2026-12-05 (Chris) ---
 #
-# pve5 memory budget (measured 2026-11-27, 31.1 GiB usable, 7.6 GiB swap):
-# VM 102 xubuntu-ws 16 GiB (never ballooned, ~16.1 in use) + CT 119 k3s-1 6 GiB
-# (~1.3) + CT 105 grafana-stack 2 GiB (~0.2) + ~3.1 host overhead leaves
-# ~11.1 GiB available. Starting fedora-ws (8 GiB) leaves ~3 GiB; a testbed
-# run on top (VMs 120 + 121, 4 GiB each) exceeds physical RAM and the OOM
-# killer takes VM 102's kvm first. Check headroom before resizing or adding
-# any pve5 guest, and never autostart fedora-ws.
-import {
-  to = proxmox_virtual_environment_vm.fedora_ws
-  id = "pve5/104"
-}
+# Removed from config without a destroy: Terraform forgets VM 104 and makes no
+# API call. The guest itself goes by hand on pve5, as root, after this merges:
+# `qm set 104 --protection 0 && qm destroy 104 --purge`. That keeps the
+# token pipeline away from deleting a protected, import-only guest. Its last
+# guests-weekly dump (2026-11-29) stays on `neptune`: dumps of a guest no longer
+# in the job don't age out. The freed 8 GiB went to VM 102 (above).
+removed {
+  from = proxmox_virtual_environment_vm.fedora_ws
 
-resource "proxmox_virtual_environment_vm" "fedora_ws" {
-  node_name           = "pve5"
-  vm_id               = 104
-  description         = local.guest_notes["fedora_ws"]
-  tags                = local.guest_tags["fedora_ws"]
-  name                = "fedora-ws"
-  machine             = local.guest_profiles.workstation.machine
-  scsi_hardware       = local.guest_profiles.workstation.scsi_hardware
-  on_boot             = false
-  started             = true
-  reboot_after_update = false
-  boot_order          = ["scsi0", "net0"]
-  protection          = local.guest_profiles.workstation.protection
-  hotplug             = local.guest_profiles.workstation.hotplug
-
-  agent {
-    enabled = local.guest_profiles.workstation.agent_enabled
-  }
-
-  # Broadwell-noTSX-IBRS, as on xubuntu-ws: superset of x86-64-v3 plus
-  # PCLMULQDQ for AES-GCM (#361).
-  # flags: the named model omits md-clear and ssbd, so the guest can't
-  # mitigate MDS or Spectre v4. Every node's CPU exposes both (#365).
-  cpu {
-    cores   = 4
-    sockets = local.guest_profiles.workstation.cpu_sockets
-    type    = local.guest_profiles.workstation.cpu_type
-    flags   = local.guest_profiles.workstation.cpu_flags
-  }
-
-  # floating = dedicated keeps the balloon device present and never inflated
-  # (the live behaviour), visible to Terraform instead of reading as 0.
-  memory {
-    dedicated = 8192
-    floating  = 8192
-  }
-
-  vga {
-    type = local.guest_profiles.workstation.vga_type
-  }
-
-  disk {
-    interface    = "scsi0"
-    datastore_id = "local-lvm"
-    size         = 50
-    iothread     = local.guest_profiles.workstation.disk.iothread
-    discard      = local.guest_profiles.workstation.disk.discard
-    ssd          = local.guest_profiles.workstation.disk.ssd
-  }
-
-  network_device {
-    bridge      = "vmbr0"
-    mac_address = "BC:24:11:EF:FE:E1"
-    firewall    = local.guest_profiles.workstation.nic_firewall
-  }
-
-  operating_system {
-    type = local.guest_profiles.workstation.os_type
-  }
-
-  smbios {
-    uuid = "c85ce4a1-b762-4a0e-a28f-255db4c07840"
-  }
-
-  # Power: operator-driven — see xubuntu_ws.
   lifecycle {
-    # Import-only: imported disk/state is unrebuildable by the token; guarded.
-    prevent_destroy = true
-    ignore_changes  = [started]
+    destroy = false
   }
 }
 

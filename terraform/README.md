@@ -163,7 +163,7 @@ runs use the `cpitzi-iac` IAM credentials already on the workstation.
 | 114 | lxc | pub | pve4 | 1 |
 | 105 | lxc | grafana-stack | pve5 | 3 |
 | 102 | qemu | xubuntu-ws | pve5 | 3 |
-| 104 | qemu | fedora-ws | pve5 | 3 |
+| 104 | qemu | fedora-ws (retired 2026-12-05: `removed` block in `vms.tf`) | pve5 | 3 |
 | 120 | qemu | xubuntu-test | pve5 | 3 |
 | 121 | qemu | fedora-xfce-test | pve5 | 3 |
 | 100 | qemu | haos | pve3 | 3 — **last** |
@@ -246,7 +246,7 @@ pipeline-recreatable guests unguarded so ordinary replacements still work.
 | n8n CT 113 | `container.n8n` | yes | Import-only: `keyctl`, root@pam-created. Stays guarded until its two-step retirement (#124) |
 | pub CT 114 | `container.pub` | yes | Import-only: NAS bind mount is root@pam-only |
 | grafana-stack CT 105 | `container.grafana_stack` | yes | Import-only: build template gone, live state unrebuildable |
-| xubuntu-ws VM 102, fedora-ws VM 104 | `vm.xubuntu_ws`, `vm.fedora_ws` | yes | Import-only: workstation disks hold unrecoverable state |
+| xubuntu-ws VM 102 | `vm.xubuntu_ws` | yes | Import-only: the workstation disk holds unrecoverable state. (fedora-ws VM 104 was retired 2026-12-05 by a `removed` block with `destroy = false`, then `qm destroy` by hand: the pattern for retiring a guarded guest) |
 | testbeds VM 120, 121 | `vm.testbed` | yes | Import-only: disks and `pristine` snapshots can't be rebuilt by the pipeline |
 | k3s CT 119, 122 | `container.k3s` | yes | `keyctl` ⇒ root@pam pre-create + import (see Rails below), so effectively import-only |
 | HAOS VM 100 | `vm.haos` | yes | Hardware-pinned USB radios (since #28) |
