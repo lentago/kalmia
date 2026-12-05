@@ -68,7 +68,10 @@ client, the session keeps running. Canon: `~/repos/lentago/CLAUDE.md` § Directo
 
 ## Don'ts
 
-- No bare `standing up` (it starts every repo) and no parallel `standing up`.
+- No `standing up --all` (it starts every repo) and no parallel `standing up`. A bare
+  `standing up` starts only the Director, which is you, so it is a no-op here.
+- EMs get a lean MCP set (`~/.config/standing/em-mcp.json`). An EM that needs
+  Grafana, Playwright or GitHub's MCP server starts with `standing up <repo> --full-mcp`.
 - No polling `ListAgents` for a reply; wait for the EM's message or the idle notice.
 - If the classifier blocks `standing up` or `trust`, route it to Chris, never to an EM.
 - Don't edit inside a repo that has a live EM; hand off (`~/.claude/CLAUDE.md`).
