@@ -103,6 +103,12 @@ pub_viewport_home_hide:
   - binary_sensor.z_wave_door_window_sensor_2
   - binary_sensor.hannahsroom
   - binary_sensor.jacobsroom
+# The Home Assistant to-do list for brasenia's homework pane (brasenia#155,
+# ADR-0025): a kid-facing checklist on the wall, ticked with the office Roku's
+# remote. Each tick is a pub-signals line in the `homework` namespace; the home
+# producer applies it to this list with todo.update_item. Empty turns the pane,
+# and the producer's only Home Assistant write, off.
+pub_viewport_home_homework: todo.homework
 # The fleet producer (#180, brasenia#86) reads the claytonia job queue through
 # the read-only bind mount at pub_viewport_fleet_jobs (mp1, attached by hand:
 # docs/pub.md) and keeps panes/fleet/ up.
@@ -166,13 +172,20 @@ pub_signals_port: 8620
 # (lentago/brasenia ADR-0011). `pursue` is pe-wiki's triage page marking an
 # item for follow-up (#310), and `dismiss-company` its dismissal of every item
 # from one employer; the action list is shared by every namespace, and the
-# compositor ignores actions other than `set` and `undo`.
+# compositor ignores actions other than `set` and `undo`. `homework` is the
+# brasenia Roku app's homework checklist (brasenia ADR-0025): `done` ticks an
+# item and `undo` unticks it, applied by the home producer. Because the action
+# list is global, `homework` also accepts the other actions and the older
+# namespaces accept `done`; each reader ignores actions it doesn't know (the
+# home producer applies only `done` and `undo`).
 pub_signals_namespaces:
   - pe-wiki
   - rubric
+  - homework
 pub_signals_actions:
   - dismiss
   - undo
   - set
   - pursue
   - dismiss-company
+  - done

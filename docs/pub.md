@@ -246,7 +246,11 @@ is why they run here and not on LXC 118 (no NAS mount, by design).
   alone, and `ConditionPathExists=` skips the unit until the file exists.
   The role creates `/etc/brasenia/` (0700 root) and never writes the token;
   seed it as below. `pub_viewport_home_hide` lists entity ids to keep off the
-  pane.
+  pane. `pub_viewport_home_homework` (default `todo.homework`) names the
+  to-do list for the kid-facing homework pane; the producer also reads
+  `signals/homework.jsonl` every 3 s and applies the Roku remote's ticks to
+  that list with `todo.update_item`, its one Home Assistant write
+  (brasenia ADR-0025). Set it empty to turn both off.
 - `brasenia-fleet.service` (#180, brasenia#86) reads the claytonia job queue
   at `/srv/claude-jobs` (the read-only `mp1` mount below) every 60 s and keeps
   `viewport/panes/fleet/` up as an `ambient` pane (`python3 -m
@@ -466,10 +470,14 @@ gid-1000 `webdrop` group, the same write path they use.
   `http://pub.lan/viewport/configure.html`. That page records `set` with the
   new value in `label`, or `undo` to return a setting to its default. The
   brasenia compositor reads `signals/rubric.jsonl` and applies the latest
-  action per setting (lentago/brasenia ADR-0011).
+  action per setting (lentago/brasenia ADR-0011). And `homework`, the
+  brasenia Roku app's homework checklist: `done` ticks an item and `undo`
+  unticks it, with the item's uid as `id`; brasenia's home producer applies
+  them to the Home Assistant list (lentago/brasenia ADR-0025).
 - **Limits.** Namespaces (`pub_signals_namespaces`, first client `pe-wiki`)
   and actions (`pub_signals_actions`: `dismiss`, `undo`, `set`, `pursue`,
-  `dismiss-company`) are
+  `dismiss-company`, `done`; one list shared by every namespace, so each
+  reader ignores the actions it doesn't use) are
   allowlists; any
   other value answers 404 or 400. Bodies over 4 KiB answer 413, ids are capped
   at 300 characters and labels at 500. A LAN client can append bounded lines to
