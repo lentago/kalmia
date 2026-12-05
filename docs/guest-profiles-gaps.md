@@ -139,7 +139,7 @@ Codification starts with #370 (profiles as `locals`, plan shows no changes).
 | Node | pve5 | pve5 | pve5 | none |
 | Backup job | workstation-daily | workstation-daily | workstation-daily | none |
 
-### VM 104 fedora-ws (workstation, parked)
+### VM 104 fedora-ws (workstation, retired 2026-12-05)
 
 Stopped, so every change takes effect on apply.
 

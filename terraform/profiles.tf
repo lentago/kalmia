@@ -19,7 +19,7 @@
 
 locals {
   guest_profiles = {
-    # VMs 102 xubuntu-ws, 104 fedora-ws
+    # VM 102 xubuntu-ws (104 fedora-ws retired 2026-12-05)
     workstation = {
       machine       = "q35"
       scsi_hardware = "virtio-scsi-single"
@@ -164,21 +164,6 @@ locals {
       docs       = "`docs/guest-profiles.md` § Interactive workstation VM; #286"
       backup_job = null
     }
-    fedora_ws = {
-      name       = "fedora-ws"
-      class      = "workstation"
-      vm         = true
-      file       = "vms.tf"
-      tier       = "standard"
-      area       = "dev"
-      backup     = "weekly"
-      flags      = []
-      purpose    = "Fedora KDE workstation, parked: operator-started, never autostarted (pve5 memory budget)."
-      address    = "set in the guest (Terraform holds no address)"
-      restart    = "start only with pve5 headroom: with 102 running it leaves ~3 GiB, so never beside a testbed run. Pending config applies on a cold `qm reboot 104`"
-      docs       = "`docs/guest-profiles.md` § Interactive workstation VM; #356"
-      backup_job = null
-    }
     "xubuntu-test" = {
       name       = "xubuntu-test"
       class      = "testbed"
@@ -190,7 +175,7 @@ locals {
       flags      = []
       purpose    = "Xubuntu 26.04 testbed for the `xubuntu` profile, reset to its `pristine` snapshot between provisioning runs."
       address    = "192.168.139.16 (DHCP, stable lease)"
-      restart    = "power belongs to the test loop (`started` ignored); never stop it mid-run. A config change lands with a re-taken `pristine` (#358)"
+      restart    = "power belongs to the test loop (`started` ignored); never stop it mid-run. Beside 102 at 24 GiB the pair exceeds pve5 RAM: check headroom first. A config change lands with a re-taken `pristine` (#358)"
       docs       = "`docs/testbed.md`"
       backup_job = null
     }
@@ -205,7 +190,7 @@ locals {
       flags      = []
       purpose    = "Fedora 44 (XFCE) testbed for the `fedora` profile, reset to its `pristine` snapshot between provisioning runs."
       address    = "192.168.139.253 (DHCP, stable lease)"
-      restart    = "power belongs to the test loop (`started` ignored); never stop it mid-run. A config change lands with a re-taken `pristine` (#358)"
+      restart    = "power belongs to the test loop (`started` ignored); never stop it mid-run. Beside 102 at 24 GiB the pair exceeds pve5 RAM: check headroom first. A config change lands with a re-taken `pristine` (#358)"
       docs       = "`docs/testbed.md`"
       backup_job = null
     }

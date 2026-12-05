@@ -41,7 +41,6 @@ locals {
   guest_vm_ids = {
     haos               = proxmox_virtual_environment_vm.haos.vm_id
     xubuntu_ws         = proxmox_virtual_environment_vm.xubuntu_ws.vm_id
-    fedora_ws          = proxmox_virtual_environment_vm.fedora_ws.vm_id
     "xubuntu-test"     = proxmox_virtual_environment_vm.testbed["xubuntu-test"].vm_id
     "fedora-xfce-test" = proxmox_virtual_environment_vm.testbed["fedora-xfce-test"].vm_id
     grafana_stack      = proxmox_virtual_environment_container.grafana_stack.vm_id

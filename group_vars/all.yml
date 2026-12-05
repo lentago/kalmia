@@ -39,7 +39,6 @@ dev_host: "{{ ansible_hostname == 'xubuntu-ws' }}"
 claude_transcripts_hosts:
   - xubuntu-ws          # dev host (VM 102)
   - cpitzi-ThinkPad     # viewer laptop (ubuntu_laptop)
-  - fedora-ws           # VM 104 (fedora)
   - penguin             # Chromebook (crostini / baguette)
 claude_transcripts: "{{ ansible_hostname in claude_transcripts_hosts }}"
 
