@@ -272,14 +272,15 @@ cap, not a reservation.
 |---|---|---|---|---|
 | pve3 | 8 GiB (100) | 10 GiB (127) | 31.1 GiB | 6.9 GiB |
 | pve4 | — | 60.5 GiB (1.95× RAM) | 31.1 GiB | 5.6 GiB |
-| pve5 | 24 (102) + 8 (120, 121) = 32 GiB | 8 GiB (105, 119) | 31.1 GiB | ~19 GiB measured 2026-12-05 with 102 at 16; ~27 projected at 24 |
+| pve5 | 24 (102) + 8 (120, 121) = 32 GiB | 8 GiB (105, 119) | 31.1 GiB | 19.2 GiB (2026-12-05, 102 at 16 GiB); ~28.4 with 102 fully resident at 24 |
 
 Proposed rules:
 
 1. **VMs fit in RAM.** The VM memory of every guest that can run at the same
    time, plus the LXCs' in-use memory, plus 4 GiB for the host, must stay at
-   or under physical RAM. On pve5, with 102 at 24 GiB, that allows 102 alone:
-   the testbed pair no longer fits beside it. `vms.tf` says so on 102.
+   or under physical RAM. On pve5, with 102 at 24 GiB, that allows 102 alone
+   (24 + 1.2 LXC anon + 4 = 29.3 of 31.1 GiB): the testbed pair no longer
+   fits beside it. `vms.tf` says so on 102.
 2. **LXC caps ≤ 2× RAM per node** (proposal). pve4 is at 1.95×, so a new pve4
    LXC needs a move or a resize first.
 

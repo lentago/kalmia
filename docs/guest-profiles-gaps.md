@@ -141,41 +141,10 @@ Codification starts with #370 (profiles as `locals`, plan shows no changes).
 
 ### VM 104 fedora-ws (workstation, retired 2026-12-05)
 
-Stopped, so every change takes effect on apply.
-
-| Attribute | Live | Terraform | Target | Gap |
-|---|---|---|---|---|
-| CPU model | `Broadwell-noTSX-IBRS` | `Broadwell-noTSX-IBRS` | `Broadwell-noTSX-IBRS` | none |
-| CPU flags | none | unset | `+md-clear;+ssbd` | change (#365, PR #368) |
-| Cores / sockets | 4 / 1 | 4 / 1 | 4 / 1 | none |
-| NUMA | 0 | default `false` | off (PVE default) | none |
-| Memory | 8192 | 8192 | 8192 | none |
-| Balloon | unset (device on) | `floating = 8192` (#371) | `floating = 8192` | codify-only (#371) |
-| Machine | `q35` | `q35` | `q35` | none |
-| BIOS | unset (SeaBIOS) | default `seabios` | SeaBIOS (PVE default) | none |
-| `scsihw` | `virtio-scsi-single` | `virtio-scsi-single` | `virtio-scsi-single` | none |
-| Disk `iothread` | 1 | `true` | on | none |
-| Disk `aio` | `io_uring` | default `io_uring` | `io_uring` (PVE default) | none |
-| Disk `cache` | `none` | default `none` | `none` (PVE default) | none |
-| Disk `discard` | `on` | `on` | `on` | none |
-| Disk `ssd` | 1 | `true` | on | none |
-| Disk `backup` | 1 | default `true` | on (PVE default) | none |
-| Disk `replicate` | 1 | default `true` | on (PVE default) | none |
-| NIC model | `virtio` | default `virtio` | `virtio` | none |
-| NIC `firewall` | 1 | `true` | 1 (as live) | none |
-| NIC multiqueue | none | default `0` | off (PVE default) | none |
-| Guest agent | on | `enabled = true` | on | none |
-| Agent `fstrim_cloned_disks` | unset (off) | default `false` | off (PVE default) | none |
-| `onboot` | 0 | `false` | 0 | none |
-| `startup` | unset | unset | PVE default (none) | none |
-| `protection` | unset (0) | `true` (#371) | 1 | change (#371) |
-| `tags` | none | `guest_tags` (#384) | `class-workstation;kalmia` + tier, area, backup, flags | change (#384) |
-| `vga` | unset (`std`) | `std` (#371) | `std` (PVE default) | codify-only (#371) |
-| `tablet` | unset (1) | default `true` | on (PVE default) | none |
-| `hotplug` | unset (`network,disk,usb`) | `network,disk,usb` (#371) | `network,disk,usb` (PVE default) | codify-only (#371) |
-| RNG device | none | default none | none (PVE default) | none |
-| Node | pve5 | pve5 | pve5 | none |
-| Backup job | guests-weekly | guests-weekly | guests-weekly | none |
+Retired in #415. A `removed` block with `destroy = false` dropped it from
+Terraform, then it was destroyed by hand on pve5. Its live/target table went
+with it; git history keeps the table. The rows above that name 104 record work
+that was finished before the retirement.
 
 ### VM 120 xubuntu-test (testbed)
 

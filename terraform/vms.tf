@@ -64,13 +64,15 @@ resource "proxmox_virtual_environment_vm" "xubuntu_ws" {
   # (#371, option (b)).
   #
   # 16 -> 24 GiB on 2026-12-05: 24 EMs started at once filled 16 GiB and swap.
-  # The 8 GiB came from retiring fedora-ws (104). pve5 memory budget (measured
-  # 2026-12-05, 31.1 GiB usable, 7.6 GiB swap): 102 at 24 GiB + CT 119 k3s-1
-  # (cap 6, ~2.4 in use) + CT 105 grafana-stack (cap 2, ~1.2) + ~3.1 host
-  # overhead leaves ~3.9 GiB available. The testbed pair (VMs 120 + 121,
-  # 4 GiB each) no longer fits beside 102: a testbed run would exceed physical
-  # RAM, and the OOM killer takes VM 102's kvm first. Check headroom before
-  # starting a testbed, resizing, or adding any pve5 guest.
+  # The 8 GiB came from retiring fedora-ws (104). pve5 budget, measured
+  # 2026-12-05 (31.1 GiB physical, 7.6 GiB swap): 11.9 GiB available with 102
+  # at 16 GiB (15.1 resident), so a fully resident 102 at 24 GiB leaves ~2.7.
+  # Rule 1 (docs/guest-profiles.md): 24 + LXC anon in use (CT 119 1.1, CT 105
+  # 0.2; their 6 + 2 GiB caps are ceilings, not use) + 4 host = 29.3 of 31.1.
+  # The testbed pair (VMs 120 + 121, 4 GiB each) no longer fits beside 102: a
+  # testbed run would exceed physical RAM, and the OOM killer takes VM 102's
+  # kvm first. Check headroom before starting a testbed, resizing, or adding
+  # any pve5 guest.
   memory {
     dedicated = 24576
     floating  = 24576
