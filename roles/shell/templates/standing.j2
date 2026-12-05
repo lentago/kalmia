@@ -41,7 +41,14 @@
 #                                  respawned in place; a terminal opens only for an EM
 #                                  this run starts or respawns, so one closed on purpose
 #                                  stays closed (`open` fills them); others are not touched
-#   standing up                    with no repos: every repo, in ORDER below (explicit use only)
+#   standing up                    with no repos: the Director only (as `standing director
+#                                  --open`, without attaching); EMs start on demand
+#   standing up --all              every repo, in ORDER below (explicit use only: 24 EMs at
+#                                  once overran xubuntu-ws's 16 GiB on 2026-12-05)
+#   standing up --full-mcp REPO    give these EMs every MCP server the user, plugins and
+#                                  claude.ai configure, not just STANDING_EM_MCP's lean set;
+#                                  remembered on the pane, so `restart` keeps it (`down`, then
+#                                  `up` without it, goes back to lean)
 #   standing up REPO --director NAME  tell the EM which session is its Director (NAME from
 #                                  the "This session is …" line of ListAgents); remembered
 #                                  for later up/restart calls — `--no-director` forgets it.
@@ -96,7 +103,7 @@
 #                                  the base session, which holds every EM window
 #                                  (`attach director` attaches to the Director's session)
 #   standing tile                  re-apply the tiled layout (matters only with STANDING_PER_WINDOW > 1)
-#   standing repos                 print the repo set a bare `up` would use, in ORDER
+#   standing repos                 print the repo set `up --all` would use, in ORDER
 #
 # Each terminal shows one EM; the tmux status line lists every EM window. To look
 # across them from one terminal, `standing attach` and pick with prefix+w (Ctrl-b w).
@@ -128,6 +135,13 @@
 #   STANDING_FONT_SIZE     font size for those terminals only (ghostty/alacritty; default:
 #                          unset, i.e. the terminal's own size)
 #   STANDING_EXIT_WAIT     seconds `down`/`restart` wait after /exit before killing (default: 20)
+#   STANDING_EM_MCP        MCP config file every EM starts with, under --strict-mcp-config
+#                          (default: ~/.config/standing/em-mcp.json, rendered by kalmia's
+#                          shell role from `standing_em_mcp_servers`). Without it each EM
+#                          starts its own copy of every local MCP server, ~200 MB an EM.
+#                          Set it empty, or pass --full-mcp, for the full set; a
+#                          --mcp-config or --strict-mcp-config of your own after `--`
+#                          replaces it. The Director always gets the full set.
 #
 # Notes:
 #   * First launch in a repo Claude has never opened shows the folder-trust dialog
@@ -175,6 +189,7 @@ em_name() { qualify "$1-$NAME_SUFFIX"; }                       # claude --name o
 DIRECTOR_CLAUDE="$(qualify "$DIRECTOR_NAME")"                  # claude --name of the Director
 REMOTE_CONTROL="${STANDING_REMOTE_CONTROL:-1}"
 EXIT_WAIT="${STANDING_EXIT_WAIT:-20}"
+EM_MCP="${STANDING_EM_MCP-$HOME/.config/standing/em-mcp.json}"
 WIN_PREFIX="standing"   # grid windows: standing-1, standing-2, … (PER_WINDOW > 1, or older runs)
 # Size a window has while no terminal is attached (so splits always fit);
 # it follows the attached terminal's size afterwards.
@@ -183,7 +198,7 @@ DEF_W=320; DEF_H=100
 # a field is empty (an untagged pane), shifting columns; this never does.
 US=$'\x1f'
 
-# Order a bare `standing up` starts repos in (and, with PER_WINDOW > 1, how they
+# Order `standing up --all` starts repos in (and, with PER_WINDOW > 1, how they
 # group into windows): platform first, then products/guides/sites, then the
 # uvularia family. A repo not listed here comes after these, alphabetically.
 ORDER=(
@@ -321,13 +336,14 @@ all_repos() {
     (( ${#have[@]} == 0 )) || printf '%s\n' "${!have[@]}" | sort
 }
 
-# Populate REPOS from args: explicit names, or everything.
+# Populate REPOS from args: explicit names, or with none everything (`up --all`;
+# a bare `up` never gets here, it starts only the Director).
 resolve_repos() {
     local r
     REPOS=()
     for r in "$@"; do
         case "$r" in
-            --all) ;;                      # accepted for old habits; it is the default
+            --all) ;;                      # `standing repos --all` = `standing repos`
             -*)    die "unknown option: $r" ;;
             *)     REPOS+=("$r") ;;
         esac
@@ -345,12 +361,15 @@ forget_director()   { has_session && tmux set-option -qu -t "$TMUX_SESSION:" @di
 recall_director()   { has_session && tmux show-options -qv -t "$TMUX_SESSION:" @director 2>/dev/null || true; }
 
 # Flags shared by `up` and `restart`: sets PROMPT, USE_PROMPT, OPEN, DIRECTOR,
-# SEL (repo names) and EXTRA (args after --). DIRECTOR falls back to the
-# remembered one; call remember_director after the session exists.
+# ALL, FULL_MCP, SEL (repo names) and EXTRA (args after --). DIRECTOR falls back
+# to the remembered one; call remember_director after the session exists.
 parse_launch_flags() {
     PROMPT="$KICKOFF_DEFAULT"; USE_PROMPT=1; OPEN=1; DIRECTOR=""; NO_DIRECTOR=0; SEL=(); EXTRA=()
+    ALL=0; FULL_MCP=0
     while (( $# )); do
         case "$1" in
+            --all)        ALL=1; shift ;;
+            --full-mcp)   FULL_MCP=1; shift ;;
             --no-prompt)  USE_PROMPT=0; shift ;;
             --no-director) NO_DIRECTOR=1; shift ;;
             --no-open)    OPEN=0; shift ;;
@@ -402,17 +421,48 @@ remote_control_args() {
     printf '%s\0' --remote-control "$1"
 }
 
+# The EM's MCP servers: only those in EM_MCP, none of the user's, the plugins' or
+# claude.ai's. Without this every EM starts its own copy of every local server
+# (GitHub in Docker, Grafana, Playwright twice, Context7): ~200 MB an EM, 24 EMs
+# overran xubuntu-ws on 2026-12-05. $1 = 1 (--full-mcp, now or remembered on the
+# pane) skips it, as do an empty STANDING_EM_MCP and a --mcp-config or
+# --strict-mcp-config of the caller's after `--`. --strict-mcp-config goes after
+# the file: --mcp-config takes several values and would otherwise swallow the
+# kickoff prompt. Prints NUL-separated.
+em_mcp_args() {
+    local a full=${1:-$FULL_MCP}
+    (( full )) && return 0
+    [[ -n "$EM_MCP" ]] || return 0
+    for a in "${EXTRA[@]}"; do
+        [[ "$a" == --mcp-config* || "$a" == --strict-mcp-config ]] && return 0
+    done
+    if [[ ! -r "$EM_MCP" ]]; then
+        warn "$EM_MCP is missing (kalmia shell role renders it); this EM gets every MCP server"
+        return 0
+    fi
+    printf '%s\0' --mcp-config "$EM_MCP" --strict-mcp-config
+}
+
+# Whether an EM's pane was started with --full-mcp. Remembered on the pane, so
+# `restart` and a respawn keep the EM's full MCP set (`down` then `up` drops it).
+pane_full_mcp() { [[ "$(tmux show-options -pqv -t "$1" @full_mcp 2>/dev/null)" == 1 ]] && echo 1 || echo 0; }
+
+# --full-mcp for repo pane $1 (empty: a new pane): this run's flag or the pane's.
+want_full_mcp() { if (( FULL_MCP )) || [[ -n "$1" && "$(pane_full_mcp "$1")" == 1 ]]; then echo 1; else echo 0; fi; }
+mark_full_mcp() { if (( $2 )); then tmux set-option -p -t "$1" @full_mcp 1; else tmux set-option -pqu -t "$1" @full_mcp 2>/dev/null || true; fi; }
+
 # Build the argv that runs claude in a pane: CLAUDE* stripped from the tmux
-# server's global environment too (it may predate this script), the default
-# model unless the caller passed one, then the caller's extras and the prompt.
-# Prints NUL-separated.
+# server's global environment too (it may predate this script), the lean MCP
+# set unless $2 = 1, the default model unless the caller passed one, then the
+# caller's extras and the prompt. Prints NUL-separated.
 claude_argv() {
-    local repo=$1; shift
+    local repo=$1 full=${2:-$FULL_MCP}; shift
     local -a cmd=()
     local a has_model=0
     mapfile -d '' cmd < <(env_prefix)
     cmd+=("$CLI_BIN" --name "$(em_name "$repo")")
     mapfile -d '' -O "${#cmd[@]}" cmd < <(remote_control_args "$(em_name "$repo")")
+    mapfile -d '' -O "${#cmd[@]}" cmd < <(em_mcp_args "$full")
     for a in "${EXTRA[@]}"; do [[ "$a" == --model || "$a" == --model=* ]] && has_model=1; done
     [[ -n "$MODEL" && $has_model == 0 ]] && cmd+=(--model "$MODEL")
     cmd+=("${EXTRA[@]}")
@@ -900,26 +950,49 @@ cmd_director() {
     if (( open )); then show_director; else attach_director; fi
 }
 
+# A bare `standing up`: start (or respawn) only the Director and open its terminal
+# if this run started it. EMs start on demand, one `standing up REPO` at a time;
+# every repo at once is `standing up --all` (Chris, 2026-12-05).
+up_director_only() {
+    (( ${#EXTRA[@]} == 0 )) || die "claude args after -- need repos; for the Director use 'standing director -- ARGS'"
+    [[ -d "$REPOS_DIR" ]] || die "$REPOS_DIR does not exist"
+    FRESH=0
+    scrub_env
+    ensure_director
+    case "$D_STATE" in
+        started)   ok "the Director started  ${c_dim}(claude --name $DIRECTOR_CLAUDE --continue$(m=$(effective_model "$DIRECTOR_MODEL"); [[ -n "$m" ]] && printf ' --model %s' "$m") in $REPOS_DIR)${c_off}" ;;
+        respawned) ok "the Director respawned  ${c_dim}(its claude had exited)${c_off}" ;;
+        running)   say "${c_dim}  · the Director is already running${c_off}" ;;
+    esac
+    if (( OPEN )) && [[ "$D_STATE" != running ]] && have_display; then show_director; fi
+    say ""
+    say "Up: the Director only. EMs start on demand: 'standing up REPO' ('standing up --all' for every repo)"
+}
+
 cmd_up() {
     need tmux; need claude
     [[ "$PER_WINDOW" =~ ^[1-9][0-9]*$ ]] || die "STANDING_PER_WINDOW must be a positive integer, not '$PER_WINDOW'"
     CLI_BIN=$(command -v claude)
     parse_launch_flags "$@"
+    (( ALL && ${#SEL[@]} )) && die "--all starts every repo: name repos or pass --all, not both"
+    if (( ! ALL && ${#SEL[@]} == 0 )); then up_director_only; return 0; fi
     resolve_repos "${SEL[@]}"
     scrub_env
 
-    local repo dir id w where started=0 respawned=0 kept=0
+    local repo dir id w where full started=0 respawned=0 kept=0
     local -a want=()   # windows of the EMs this run starts or respawns: the only ones it opens
     for repo in "${REPOS[@]}"; do
         dir="$REPOS_DIR/$repo"
+        id=$(pane_for "$repo")
+        full=$(want_full_mcp "$id")
         local -a cmd=()
-        mapfile -d '' cmd < <(claude_argv "$repo")
+        mapfile -d '' cmd < <(claude_argv "$repo" "$full")
         (( ${#cmd[@]} >= 3 )) || die "internal: could not build the claude command for $repo"
 
-        id=$(pane_for "$repo")
         if [[ -n "$id" ]]; then
             if pane_dead "$id"; then
                 tmux respawn-pane -k -t "$id" -c "$dir" -- "${cmd[@]}"
+                mark_full_mcp "$id" "$full"
                 want+=("$(window_of "$id")")
                 ok "$repo respawned"
                 respawned=$((respawned + 1))
@@ -930,6 +1003,7 @@ cmd_up() {
         else
             warn_if_outside "$(em_name "$repo")"
             id=$(spawn_pane "$repo" "$dir" "${cmd[@]}")
+            mark_full_mcp "$id" "$full"
             w=$(window_of "$id"); want+=("$w")
             if [[ "$w" == "$(win_name "$repo")" ]]; then where="its own window"; else where="window $w"; fi
             ok "$repo started in $where  ${c_dim}(claude --name $(em_name "$repo")$(m=$(effective_model); [[ -n "$m" ]] && printf ' --model %s' "$m"))${c_off}"
@@ -961,7 +1035,8 @@ cmd_restart() {
     need tmux; need claude
     CLI_BIN=$(command -v claude)
     parse_launch_flags "$@"
-    has_session || die "tmux session '$TMUX_SESSION' is not running — 'standing up' first"
+    (( ALL && ${#SEL[@]} )) && die "--all restarts every running EM: name repos or pass --all, not both"
+    has_session || die "tmux session '$TMUX_SESSION' is not running — 'standing up REPO' first"
     local -a targets=()
     if (( ${#SEL[@]} )); then
         targets=("${SEL[@]}")
@@ -969,15 +1044,17 @@ cmd_restart() {
         mapfile -t targets < <(all_panes | awk -F"$US" '$3 != "" { print $3 }')
     fi
     scrub_env
-    local repo id n=0
+    local repo id full n=0
     for repo in "${targets[@]}"; do
         id=$(pane_for "$repo")
         [[ -n "$id" ]] || { warn "$repo: no such pane"; continue; }
+        full=$(want_full_mcp "$id")
         local -a cmd=()
-        mapfile -d '' cmd < <(claude_argv "$repo")
+        mapfile -d '' cmd < <(claude_argv "$repo" "$full")
         (( ${#cmd[@]} >= 3 )) || die "internal: could not build the claude command for $repo"
         graceful_exit "$id" "$repo" || true
         tmux respawn-pane -k -t "$id" -c "$REPOS_DIR/$repo" -- "${cmd[@]}"
+        mark_full_mcp "$id" "$full"
         ok "$repo restarted  ${c_dim}($(m=$(effective_model); [[ -n "$m" ]] && printf -- '--model %s' "$m"))${c_off}"
         n=$((n + 1))
     done
@@ -1128,7 +1205,7 @@ cmd_open() { open_terminals; }
 # the EMs it just started or respawned.
 open_terminals() {
     need tmux
-    has_session || die "tmux session '$TMUX_SESSION' is not running — 'standing up' first"
+    has_session || die "tmux session '$TMUX_SESSION' is not running — 'standing up REPO' first"
     local w view all=0
     local -a wins=("$@") missing=()
     local -A seen=()
@@ -1210,7 +1287,7 @@ cmd_attach() {
         attach_director
         return
     fi
-    has_session || die "tmux session '$TMUX_SESSION' is not running — 'standing up' first"
+    has_session || die "tmux session '$TMUX_SESSION' is not running — 'standing up REPO' first"
     if (( $# )); then
         local id w; id=$(pane_for "$1")
         [[ -n "$id" ]] || die "$1: no such pane"
