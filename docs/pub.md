@@ -476,7 +476,8 @@ gid-1000 `webdrop` group, the same write path they use.
   them to the Home Assistant list (lentago/brasenia ADR-0025).
 - **Limits.** Namespaces (`pub_signals_namespaces`, first client `pe-wiki`)
   and actions (`pub_signals_actions`: `dismiss`, `undo`, `set`, `pursue`,
-  `dismiss-company`, `done`) are
+  `dismiss-company`, `done`; one list shared by every namespace, so each
+  reader ignores the actions it doesn't use) are
   allowlists; any
   other value answers 404 or 400. Bodies over 4 KiB answer 413, ids are capped
   at 300 characters and labels at 500. A LAN client can append bounded lines to

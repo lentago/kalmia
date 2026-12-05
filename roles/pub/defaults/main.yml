@@ -174,7 +174,10 @@ pub_signals_port: 8620
 # from one employer; the action list is shared by every namespace, and the
 # compositor ignores actions other than `set` and `undo`. `homework` is the
 # brasenia Roku app's homework checklist (brasenia ADR-0025): `done` ticks an
-# item and `undo` unticks it, applied by the home producer.
+# item and `undo` unticks it, applied by the home producer. Because the action
+# list is global, `homework` also accepts the other actions and the older
+# namespaces accept `done`; each reader ignores actions it doesn't know (the
+# home producer applies only `done` and `undo`).
 pub_signals_namespaces:
   - pe-wiki
   - rubric
