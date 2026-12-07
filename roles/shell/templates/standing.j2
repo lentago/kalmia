@@ -97,6 +97,15 @@
 #                                  conversation instead of --continue (only when it starts or
 #                                  respawns claude). The `director` command is this.
 #   standing show|hide director    open or close the Director's terminal, as for an EM
+#   standing home [--open]         attach this terminal to the standing Home Claude in ~
+#                                  (`<host>/home-standing`, started at boot by the
+#                                  home-standing user unit, kalmia#416). It runs on its own
+#                                  tmux server (-L home), so the commands above never see it.
+#                                  Ctrl-b d leaves it running. --open, or running this inside
+#                                  tmux: open a maximized terminal titled "~ — standing Home
+#                                  Claude" unless one already shows it. standing never starts
+#                                  or stops it: `systemctl --user start|restart|stop home-standing`
+#                                  does. `standing attach home` is the same as `standing home`
 #   standing open                  open a maximized terminal for every EM window that has none,
 #                                  including ones closed on purpose (`show REPO` opens just one)
 #   standing attach [repo]         attach in *this* terminal (or switch-client inside tmux) to
@@ -114,6 +123,8 @@
 #   STANDING_TMUX_SESSION  tmux session name       (default: lentago)
 #   STANDING_DIRECTOR_NAME the Director's tmux session and claude --name
 #                                                  (default: lentago-director)
+#   STANDING_HOME_SOCKET   Home Claude's tmux server, as in `tmux -L` (default: home)
+#   STANDING_HOME_SESSION  Home Claude's tmux session (default: home)
 #   STANDING_REMOTE_CONTROL  1 (default): every EM and the Director start with
 #                          `--remote-control <their --name>`, so they show up by name in
 #                          the claude.ai session list; set 0 to disable. A
@@ -174,6 +185,10 @@ TMUX_SESSION="${STANDING_TMUX_SESSION:-lentago}"
 DIRECTOR_NAME="${STANDING_DIRECTOR_NAME:-lentago-director}"
 DIRECTOR_WIN=director
 DIRECTOR_TITLE="lentago — Engineering Director"
+# The standing Home Claude (home-standing, kalmia#416): only looked in on, never managed.
+HOME_SOCKET="${STANDING_HOME_SOCKET:-home}"
+HOME_SESSION="${STANDING_HOME_SESSION:-home}"
+HOME_TITLE="~ — standing Home Claude"
 PER_WINDOW="${STANDING_PER_WINDOW:-1}"
 MODEL="${STANDING_MODEL-claude-sonnet-5-5}"
 # The Director runs on Opus (Chris, 2026-11-19, kalmia#335); the global settings.json
@@ -652,10 +667,13 @@ term_title() {
 # Open a maximized terminal attached to a view session, with the given title,
 # at the terminal's own font size unless STANDING_FONT_SIZE says otherwise. An
 # optional third argument, the EM's tint, also colours ghostty's own background,
-# so its padding matches the tinted pane instead of framing it in ember.
+# so its padding matches the tinted pane instead of framing it in ember. An
+# optional fourth names another tmux server (-L), for Home Claude's session.
 launch_terminal() {
-    local view=$1 title=$2 bg=${3:-} fs="${STANDING_FONT_SIZE:-}"
-    local -a attach=(tmux attach-session -t "=$view") cmd
+    local view=$1 title=$2 bg=${3:-} sock=${4:-} fs="${STANDING_FONT_SIZE:-}"
+    local -a attach=(tmux) cmd
+    [[ -n "$sock" ]] && attach+=(-L "$sock")
+    attach+=(attach-session -t "=$view")
     case "$TERM_BIN" in
         ghostty)   cmd=(ghostty --maximize=true --title="$title" ${fs:+--font-size="$fs"} ${bg:+--background="$bg"} -e "${attach[@]}") ;;
         ptyxis)    cmd=(ptyxis --new-window --maximize --title "$title" -- "${attach[@]}") ;;
@@ -922,7 +940,58 @@ attach_director() {
     fi
 }
 
+# ------------------------------------------------------------ Home Claude ----
+# The standing Home Claude in ~ (home-standing, kalmia#416) runs on its own tmux
+# server, started at boot by the home-standing user unit. standing only looks in:
+# it never starts, respawns or stops it, so nothing above reaches that server.
+
+home_tmux() { tmux -L "$HOME_SOCKET" "$@"; }
+home_up()   { home_tmux has-session -t "=$HOME_SESSION" 2>/dev/null; }
+
+# Open a maximized terminal on Home Claude unless one already shows it.
+show_home() {
+    local n
+    n=$({ home_tmux list-clients -t "=$HOME_SESSION" 2>/dev/null || true; } | wc -l)
+    if (( n )); then
+        say "Home Claude is already shown in $n terminal(s)"
+        return 0
+    fi
+    have_display || die "no display — run 'standing home' in a terminal instead"
+    pick_terminal
+    scrub_env
+    launch_terminal "$HOME_SESSION" "$HOME_TITLE" "" "$HOME_SOCKET"
+    ok "opened $TERM_BIN for Home Claude  ${c_dim}(Ctrl-b d or closing it leaves the session running)${c_off}"
+}
+
 # ------------------------------------------------------------- commands ----
+
+cmd_home() {
+    need tmux
+    local open=0
+    while (( $# )); do
+        case "$1" in
+            --open)    open=1; shift ;;
+            -h|--help) usage; return 0 ;;
+            *)         die "unknown option for home: $1 (try --help)" ;;
+        esac
+    done
+    home_up || die "Home Claude is not running (no session '$HOME_SESSION' on tmux -L $HOME_SOCKET) — 'systemctl --user start home-standing' starts it"
+    if (( open )); then show_home; return; fi
+    if [[ -n "${TMUX:-}" ]]; then
+        # switch-client cannot cross to another tmux server, and a nested attach
+        # would share this one's prefix key: give it a terminal of its own.
+        if [[ "${TMUX%%,*}" == "$(home_tmux display-message -p '#{socket_path}' 2>/dev/null)" ]]; then
+            say "this terminal is already on Home Claude's tmux server"
+            return 0
+        fi
+        have_display || die "inside tmux with no display: detach first (Ctrl-b d), then 'standing home'"
+        show_home
+    elif [[ -t 0 && -t 1 ]]; then
+        exec tmux -L "$HOME_SOCKET" attach-session -t "=$HOME_SESSION"
+    else
+        say "Not attaching: this is not a terminal. 'standing home' from a terminal attaches; 'standing home --open' opens one."
+    fi
+}
 
 cmd_director() {
     need tmux; need claude
@@ -1282,6 +1351,7 @@ cmd_hide() {
 
 cmd_attach() {
     need tmux
+    if [[ "${1:-}" == home ]]; then shift; cmd_home "$@"; return; fi
     if [[ "${1:-}" == director ]]; then
         director_up || die "the Director is not running — 'director' starts it"
         attach_director
@@ -1388,6 +1458,7 @@ main() {
     case "$sub" in
         up)             cmd_up "$@" ;;
         director)       cmd_director "$@" ;;
+        home)           cmd_home "$@" ;;
         restart)        cmd_restart "$@" ;;
         down|stop)      cmd_down "$@" ;;
         status|ls)      cmd_status "$@" ;;
