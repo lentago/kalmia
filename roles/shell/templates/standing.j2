@@ -1351,7 +1351,7 @@ cmd_hide() {
 
 cmd_attach() {
     need tmux
-    if [[ "${1:-}" == home ]]; then cmd_home; return; fi
+    if [[ "${1:-}" == home ]]; then shift; cmd_home "$@"; return; fi
     if [[ "${1:-}" == director ]]; then
         director_up || die "the Director is not running — 'director' starts it"
         attach_director
