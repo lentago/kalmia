@@ -1,0 +1,249 @@
+#!/usr/bin/env bash
+# Claude Code statusLine command: three rows.
+#   where:   user@host:cwd  owner/repo ⎇ branch git-state  PR #n
+#   session: title │ term·emulator │ ⇄ RC (link) │ ↩ last prompt's client │ clock
+#   meters:  [model · effort] ctx │ cache │ 5h · 7d limits │ $cost · time (api) · +lines −lines
+# Field reference: https://code.claude.com/docs/en/statusline (payload checked on 2.1.339).
+# Segments whose data is absent (no repo, no PR, no rate limits yet…) are skipped.
+#
+# Not in the payload, read from elsewhere (checked on 2.1.339):
+#   CLAUDE_CODE_ENTRYPOINT          cli / claude-vscode / claude-desktop / sdk-*: the surface.
+#   CLAUDE_CODE_BRIDGE_SESSION_ID   set only while Remote Control is connected; it goes on
+#                                   disconnect and returns (new id) on reconnect.
+#   transcript clientPlatform       on each user turn that arrived over Remote Control:
+#                                   android, ios, web_claude_ai, desktop_app. Absent when typed here.
+
+input=$(cat)
+
+# Set by the jq pass below; empty when the payload lacks them.
+transcript='' cwd='' model='' effort='' title='' repo='' repo_url='' pr_num='' pr_url=''
+pr_state='' pr_kind='' ctx_pct='' ctx_size='' ctx_tok='' big='' cache_warm='' cache_exp=''
+rl5='' rl5_at='' rl7='' rl7_at='' cost='' dur='' api='' added='' removed=''
+
+# One jq pass, every value shell-quoted. Control characters (C0, DEL, C1) are
+# stripped from every value: titles and paths can come from content the model
+# read, and an escape sequence in them would reach the terminal.
+eval "$(jq -r '
+  def s: tostring | gsub("[[:cntrl:]]"; "");
+  # Numbers feed bash arithmetic, which would evaluate a crafted string: real numbers only.
+  def n: if type == "number" then tostring else "" end;
+  @sh "transcript=\(.transcript_path // "" | s)",
+  @sh "cwd=\(.workspace.current_dir // .cwd // "" | s)",
+  @sh "model=\(.model.display_name // "" | s)",
+  @sh "effort=\(.effort.level // "" | s)",
+  @sh "title=\(.session_name // "" | s)",
+  @sh "repo=\(if .workspace.repo.name then "\(.workspace.repo.owner)/\(.workspace.repo.name)" else "" end | s)",
+  @sh "repo_url=\(if .workspace.repo.name then "https://\(.workspace.repo.host)/\(.workspace.repo.owner)/\(.workspace.repo.name)" else "" end | s)",
+  @sh "pr_num=\(.pr.number // "" | n)",
+  @sh "pr_url=\(.pr.url // "" | s)",
+  @sh "pr_state=\(.pr.review_state // "" | s)",
+  @sh "pr_kind=\(.pr.kind // "" | s)",
+  @sh "ctx_pct=\(.context_window.used_percentage // "" | n)",
+  @sh "ctx_size=\(.context_window.context_window_size // "" | n)",
+  @sh "ctx_tok=\(.context_window.total_input_tokens // (.context_window.current_usage // {} | (.input_tokens // 0) + (.cache_creation_input_tokens // 0) + (.cache_read_input_tokens // 0)) | n)",
+  @sh "big=\(.exceeds_200k_tokens // false | s)",
+  @sh "cache_warm=\(.prompt_cache.warm // "" | s)",
+  @sh "cache_exp=\(.prompt_cache.expires_at // "" | n)",
+  @sh "rl5=\(.rate_limits.five_hour.used_percentage // "" | n)",
+  @sh "rl5_at=\(.rate_limits.five_hour.resets_at // "" | n)",
+  @sh "rl7=\(.rate_limits.seven_day.used_percentage // "" | n)",
+  @sh "rl7_at=\(.rate_limits.seven_day.resets_at // "" | n)",
+  @sh "cost=\(.cost.total_cost_usd // "" | n)",
+  @sh "dur=\(.cost.total_duration_ms // "" | n)",
+  @sh "api=\(.cost.total_api_duration_ms // "" | n)",
+  @sh "added=\(.cost.total_lines_added // 0 | n)",
+  @sh "removed=\(.cost.total_lines_removed // 0 | n)"
+' <<<"$input" 2>/dev/null)"
+
+# This runs on every refresh, every 2 seconds per session, so it avoids subshells
+# and external commands where bash can do the work itself: colours are escape
+# sequences in variables, helpers write into variables (L, T, S, LV, J), and
+# times are formatted with printf's %()T. What is left is jq, git, and the
+# transcript read.
+R=$'\e[0m'
+GRN=$'\e[00;32m' GRN_B=$'\e[01;32m' YEL=$'\e[00;33m' YEL_B=$'\e[01;33m'
+RED=$'\e[00;31m' RED_B=$'\e[01;31m' RED_D=$'\e[02;31m' BLU_B=$'\e[01;34m'
+MAG=$'\e[00;35m' MAG_B=$'\e[01;35m' CYN=$'\e[00;36m' CYN_D=$'\e[02;36m'
+WHT=$'\e[00;37m' DIM=$'\e[02;37m' ITAL=$'\e[03m'
+SEP=" $DIM│$R "
+
+# shellcheck disable=SC1003  # ESC \ is the OSC 8 string terminator, not a quote escape
+link() { printf -v L '\e]8;;%s\e\\%s\e]8;;\e\\' "$1" "$2"; }   # OSC 8 hyperlink → $L
+tokens() {  # 241002 → 241k, 1000000 → 1.0M, into $T
+    local n=${1%.*} t
+    if (( n >= 1000000 )); then t=$(( (n + 50000) / 100000 )); printf -v T '%d.%dM' $((t / 10)) $((t % 10))
+    elif (( n >= 1000 )); then printf -v T '%dk' $(( (n + 500) / 1000 ))
+    else T=$n; fi
+}
+span() {  # milliseconds → 45s / 12m / 1h05m, into $S
+    local s=$(( ${1%.*} / 1000 ))
+    if (( s >= 3600 )); then printf -v S '%dh%02dm' $((s / 3600)) $((s % 3600 / 60))
+    elif (( s >= 60 )); then printf -v S '%dm' $((s / 60))
+    else printf -v S '%ds' "$s"; fi
+}
+level() {  # percentage → green / yellow / bold red, into $LV
+    local p=${1%.*}
+    if (( p >= 80 )); then LV=$RED_B; elif (( p >= 50 )); then LV=$YEL; else LV=$GRN; fi
+}
+join() {  # segments → one string with $SEP between them, into $J
+    local IFS=$'\x1f'
+    J="$*"
+    J=${J//$'\x1f'/$SEP}
+}
+printf -v now '%(%s)T' -1
+
+# ── Row 1: where ────────────────────────────────────────────────────────────
+row1="$GRN_B${USER:-$(id -un)}@${HOSTNAME%%.*}$R:$BLU_B${cwd/#$HOME/\~}$R"
+
+if [ -n "$repo" ]; then link "$repo_url" "$repo"; row1+=" $WHT$L$R"; fi
+
+# Git branch and working-tree state. Capped at 1s so a slow mount never stalls the footer.
+if [ -n "$cwd" ] && st=$(timeout 1 git -C "$cwd" --no-optional-locks status --porcelain=v1 -b 2>/dev/null); then
+    head=${st%%$'\n'*}
+    case "$head" in
+        "## No commits yet on "*) branch=${head##* } ;;
+        "## HEAD (no branch)"*)   branch="@$(git -C "$cwd" rev-parse --short HEAD 2>/dev/null)" ;;
+        *) branch=${head#\#\# }; branch=${branch%%...*}; branch=${branch%% *} ;;
+    esac
+    staged=0 modified=0 untracked=0
+    if [[ $st == *$'\n'* ]]; then
+        while IFS= read -r line; do
+            x=${line:0:1} y=${line:1:1}
+            if [[ $x == '?' ]]; then untracked=$((untracked + 1))
+            else
+                [[ $x != ' ' ]] && staged=$((staged + 1))
+                [[ $y != ' ' ]] && modified=$((modified + 1))
+            fi
+        done <<<"${st#*$'\n'}"
+    fi
+    branch=${branch//[[:cntrl:]]/}
+    row1+=" $MAG_B⎇ $branch$R"
+    gs=""
+    [[ $head =~ ahead\ ([0-9]+) ]]  && gs+=" $CYN↑${BASH_REMATCH[1]}$R"
+    [[ $head =~ behind\ ([0-9]+) ]] && gs+=" $CYN↓${BASH_REMATCH[1]}$R"
+    (( staged ))    && gs+=" $GRN+$staged$R"
+    (( modified ))  && gs+=" $YEL~$modified$R"
+    (( untracked )) && gs+=" $RED?$untracked$R"
+    [ -z "$gs" ] && gs=" $GRN✓$R"
+    row1+="$gs"
+fi
+
+if [ -n "$pr_num" ]; then
+    case "$pr_state" in
+        approved)          pc=$GRN ;;
+        changes_requested) pc=$RED_B ;;
+        draft)             pc=$DIM ;;
+        *)                 pc=$YEL ;;
+    esac
+    if [ "$pr_kind" = mr ]; then ref="MR !$pr_num"; else ref="PR #$pr_num"; fi
+    L="$ref${pr_state:+ ${pr_state//_/ }}"
+    [ -n "$pr_url" ] && link "$pr_url" "$L"
+    row1+=" $pc$L$R"
+fi
+
+# ── Row 2: session ──────────────────────────────────────────────────────────
+session=()
+[ -n "$title" ] && session+=("$ITAL$title$R")
+
+# Surface, named as the session-title hook names it, plus the terminal it runs in.
+case "${CLAUDE_CODE_ENTRYPOINT:-cli}" in
+    cli)           surf=term ;;
+    claude-vscode) surf=vscode ;;
+    claude-desktop) surf=desktop ;;
+    sdk-*)         surf=sdk ;;
+    *)             surf=$CLAUDE_CODE_ENTRYPOINT ;;
+esac
+if [ "$surf" = term ]; then
+    # Inside tmux the outer terminal's variables belong to whichever window started the
+    # tmux server, not the one attached now, so tmux is all that can be said.
+    if [ -n "${TMUX:-}" ]; then emu=tmux
+    elif [ -n "${TERM_PROGRAM:-}" ]; then emu=$TERM_PROGRAM
+    elif [ -n "${GHOSTTY_RESOURCES_DIR:-}" ]; then emu=ghostty
+    elif [ -n "${ALACRITTY_WINDOW_ID:-}" ]; then emu=alacritty
+    else emu=${TERM:-?}; fi
+    [ -n "${SSH_CONNECTION:-}" ] && emu+="+ssh"
+    surf+="·$emu"
+fi
+surf=${surf//[[:cntrl:]]/}
+session+=("$CYN$surf$R")
+
+# Remote Control: live state, linked to the session on claude.ai.
+if [ -n "${CLAUDE_CODE_BRIDGE_SESSION_ID:-}" ]; then
+    link "https://claude.ai/code/${CLAUDE_CODE_BRIDGE_SESSION_ID//[^A-Za-z0-9_-]/}" "⇄ RC"
+    session+=("$GRN_B$L$R")
+else
+    session+=("${RED_D}RC off$R")
+fi
+
+# Which client sent the last full user turn. Shown only when it wasn't typed here.
+if [ -n "$transcript" ] && [ -r "$transcript" ]; then
+    # grep only narrows the lines down (compact or spaced JSON); jq makes the real test.
+    client=$(tail -n 3000 "$transcript" 2>/dev/null | grep -E '"kind": ?"human"' | tail -n 20 \
+        | jq -r 'select(.type == "user" and .origin.kind == "human" and (.isMeta | not))
+                 | .clientPlatform // "here" | tostring | gsub("[[:cntrl:]]"; "")' 2>/dev/null)
+    client=${client##*$'\n'}
+    case "$client" in
+        android|ios)   session+=("$YEL_B↩ phone ($client)$R") ;;
+        web_claude_ai) session+=("$YEL_B↩ web$R") ;;
+        desktop_app)   [ "$surf" = desktop ] || session+=("$YEL_B↩ desktop app$R") ;;
+        ""|here)       ;;
+        *)             session+=("$YEL_B↩ $client$R") ;;
+    esac
+fi
+
+printf -v clock '%(%H:%M)T' "$now"
+session+=("$DIM$clock$R")
+join "${session[@]}"
+row2=$J
+
+# ── Row 3: meters ───────────────────────────────────────────────────────────
+meters=()
+first=""
+[ -n "$model" ] && first="${YEL}[$model${effort:+ · $effort}]$R"
+if [ -n "$ctx_pct" ]; then
+    ctx="${CYN}ctx ${ctx_pct%.*}%"
+    # used_percentage is of the auto-compact window (400k on 1M models by default), not of
+    # context_window_size, so the model's ceiling is shown separately as "max".
+    if (( ${ctx_tok:-0} > 0 )); then tokens "$ctx_tok"; ctx+=" · $T"; fi
+    if [ -n "$ctx_size" ]; then tokens "$ctx_size"; ctx+="$CYN_D · $T max"; fi
+    ctx+="$R"
+    [ "$big" = true ] && ctx+=" $YEL>200k$R"
+    first+="${first:+ }$ctx"
+fi
+[ -n "$first" ] && meters+=("$first")
+
+if [ -n "$cache_warm" ]; then
+    left=$(( ${cache_exp%.*} - now ))
+    if [ "$cache_warm" = true ] && (( left > 0 )); then
+        meters+=("${GRN}cache $(( (left + 59) / 60 ))m$R")
+    else
+        meters+=("${DIM}cache cold$R")
+    fi
+fi
+
+limits=""
+if [ -n "$rl5" ]; then
+    level "$rl5"; limits+="${LV}5h ${rl5%.*}%$R"
+    if [ -n "$rl5_at" ]; then printf -v t '%(%H:%M)T' "${rl5_at%.*}"; limits+="$DIM ↻$t$R"; fi
+fi
+if [ -n "$rl7" ]; then
+    [ -n "$limits" ] && limits+=" · "
+    level "$rl7"; limits+="${LV}7d ${rl7%.*}%$R"
+    if [ -n "$rl7_at" ]; then printf -v t '%(%a %H:%M)T' "${rl7_at%.*}"; limits+="$DIM ↻$t$R"; fi
+fi
+[ -n "$limits" ] && meters+=("$limits")
+
+if [ -n "$cost" ]; then
+    printf -v spend '%s$%.2f%s' "$MAG" "$cost" "$R"
+    if [ -n "$dur" ]; then span "$dur"; spend+=" · $S"; fi
+    if [ -n "$api" ]; then span "$api"; spend+="$DIM (api $S)$R"; fi
+    (( added || removed )) && spend+=" · $GRN+$added$R $RED−$removed$R"
+    meters+=("$spend")
+fi
+row3=""
+if (( ${#meters[@]} )); then join "${meters[@]}"; row3=$J; fi
+
+for row in "$row1" "$row2" "$row3"; do
+    [ -n "$row" ] && printf '%s\n' "$row"
+done
+exit 0

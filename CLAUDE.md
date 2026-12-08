@@ -61,7 +61,7 @@ instead of ~1,000-line bash scripts. It supersedes the bash scripts in
 - **Privilege model**: the play runs `become: false`; system tasks opt into
   `become: true`, user-space tasks (nvm, `.bashrc`, Starship, VS Code settings)
   run as the user. Use `target_user` / `target_home`, never root's `$HOME`.
-- **Roles**: common, languages, cloud_tools, containers, power, editors (also Claude Code's Remote Control default and `<host>/<surface> · <title>` session titles; see `docs/claude-session-titles.md`),
+- **Roles**: common, languages, cloud_tools, containers, power, editors (also Claude Code's Remote Control default and `<host>/<surface> · <title>` session titles, see `docs/claude-session-titles.md`; and the three-row footer with GitHub link badges, see `docs/claude-footer.md`),
   cli_tools, shell, gnome_extensions, repos, dev_host (xubuntu-ws only: NAS mount, `pane`, SSH aliases, uv, rclone, `bw` + `bws` (see `docs/secrets.md`), a k3s kubeconfig, nightly Claude-state mirror to the NAS), viewer_host (retired: on `ubuntu_laptop` it removes the old viewer SessionStart hook, `/etc/claude-code/managed-settings.json`; delete the role once the ThinkPad has converged), claude_transcripts (hosts in `claude_transcripts_hosts`: betula's transcript client, hook drop-in and catch-up timer; see `docs/claude-transcripts.md`).
 
 ## Editing guidelines

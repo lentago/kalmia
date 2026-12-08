@@ -212,3 +212,39 @@
         executable: python3
       register: claude_settings_merge
       changed_when: "'changed' in claude_settings_merge.stdout"
+
+# The Claude Code footer: a three-row status line and GitHub link badges. The
+# script is replaced on every run (a replaced hand-made copy is kept as a
+# backup); the settings keys are merged only when absent. See docs/claude-footer.md.
+- name: Set up the Claude Code footer
+  when:
+    - install_claude_code | bool
+    - claude_footer | bool
+  become: false
+  tags: [claude-footer]
+  block:
+    - name: Ensure ~/.claude exists
+      ansible.builtin.file:
+        path: "{{ target_home }}/.claude"
+        state: directory
+        mode: "0700"
+
+    - name: Install the status line script
+      ansible.builtin.copy:
+        src: claude-statusline
+        dest: "{{ target_home }}/.claude/statusline-command.sh"
+        mode: "0755"
+        backup: true
+
+    - name: Point the Claude settings at the footer and its link badges
+      ansible.builtin.script:
+        cmd: >-
+          claude-settings-merge
+          --settings {{ target_home }}/.claude/settings.json
+          --statusline "bash {{ target_home }}/.claude/statusline-command.sh"
+          --footer-links-env KALMIA_CLAUDE_FOOTER_LINKS
+        executable: python3
+      environment:
+        KALMIA_CLAUDE_FOOTER_LINKS: "{{ (claude_footer_links + claude_footer_links_extra) | to_json }}"
+      register: claude_footer_merge
+      changed_when: "'changed' in claude_footer_merge.stdout"

@@ -4,6 +4,29 @@ install_claude_code: true
 # Remote Control on by default and "<host>/<surface> · <title>" session titles
 # (docs/claude-session-titles.md). Needs install_claude_code.
 claude_session_titles: true
+# The three-row Claude Code footer (status line) and its GitHub link badges
+# (docs/claude-footer.md). Needs install_claude_code.
+claude_footer: true
+# footerLinksRegexes, merged only when the settings have none: a changed list
+# reaches only hosts without the key. Named groups fill the {placeholders};
+# GitHub's /issues/N redirects to /pull/N for a PR.
+claude_footer_links:
+  - type: regex
+    # owner/repo#N, not inside a path and not a file anchor such as README.md#3
+    pattern: "(?<![\\w./-])(?<owner>[A-Za-z0-9][A-Za-z0-9-]{0,38})/\
+      (?<repo>(?![\\w.-]*\\.(?:md|html?|json|ya?ml|txt|py|sh|tsx?|jsx?|tf|cfg|conf)#)[A-Za-z0-9._-]+)#(?<num>\\d+)\\b"
+    url: "https://github.com/{owner}/{repo}/issues/{num}"
+    label: "{owner}/{repo}#{num}"
+  - type: regex
+    # bare lentago repo refs, e.g. kalmia#421
+    pattern: "(?<![\\w./-])(?<repo>kalmia|drosera|claytonia|betula|brasenia|asclepias|osmunda|monarda|lupinus|mitchella|\
+      uvularia|epigaea|solidago|shared-workflows|repo-template|\\.github|site-[a-z0-9-]+)#(?<num>\\d+)\\b"
+    url: "https://github.com/lentago/{repo}/issues/{num}"
+    label: "{repo}#{num}"
+# More rules, appended to the defaults above. This repo is public, so rules
+# naming private or personal repos belong in an uncommitted vars file passed with
+# -e @file, not here (docs/claude-footer.md).
+claude_footer_links_extra: []
 vscode_extensions: []
 vscode_font: "Droid Sans Mono"
 

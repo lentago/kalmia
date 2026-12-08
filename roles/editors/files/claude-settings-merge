@@ -9,12 +9,18 @@ and Desktop settings screens), so they are merged, never templated:
                                       off in /config or VS Code survives a re-run
     hooks.UserPromptSubmit / SessionStart: the claude-session-title hook,
                                       added unless an entry already runs it
+    statusLine                        the footer script (--statusline), only when
+                                      absent: a status line set up another way stays
+    footerLinksRegexes                link badges (--footer-links-env names the
+                                      environment variable holding their JSON),
+                                      only when absent
   ~/.config/Claude/claude_desktop_config.json (only if Claude Desktop made it)
     preferences.ccRemoteControlDefaultEnabled: true   only when absent
                                       (Settings > Code > "Connect new sessions to
                                       Remote Control")
 
-Prints "changed" when it wrote a file. Refuses to touch a file it cannot parse.
+Each part runs only when its argument is given. Prints "changed" when it wrote
+a file. Refuses to touch a file it cannot parse.
 """
 import argparse
 import json
@@ -49,6 +55,8 @@ def save(path, data):
 
 def merge_settings(data, hook):
     changed = False
+    if not hook:
+        return changed
     if "remoteControlAtStartup" not in data:
         data["remoteControlAtStartup"] = True
         changed = True
@@ -70,6 +78,17 @@ def merge_settings(data, hook):
     return changed
 
 
+def merge_footer(data, statusline, links):
+    changed = False
+    if statusline and "statusLine" not in data:
+        data["statusLine"] = {"type": "command", "command": statusline, "refreshInterval": 2}
+        changed = True
+    if links is not None and "footerLinksRegexes" not in data:
+        data["footerLinksRegexes"] = links
+        changed = True
+    return changed
+
+
 def merge_desktop(data):
     prefs = data.setdefault("preferences", {})
     if not isinstance(prefs, dict):
@@ -83,16 +102,28 @@ def merge_desktop(data):
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--settings", required=True)
-    p.add_argument("--hook", required=True)
+    p.add_argument("--hook")
     p.add_argument("--desktop-config")
+    p.add_argument("--statusline", help="status line command, set when statusLine is absent")
+    p.add_argument("--footer-links-env", metavar="VAR",
+                   help="environment variable holding the footerLinksRegexes JSON list")
     args = p.parse_args()
+
+    links = None
+    if args.footer_links_env:
+        try:
+            links = json.loads(os.environ[args.footer_links_env])
+        except (KeyError, ValueError) as e:
+            sys.exit(f"--footer-links-env {args.footer_links_env}: no JSON list there ({e})")
+        if not isinstance(links, list):
+            sys.exit(f"--footer-links-env {args.footer_links_env}: not a JSON list")
 
     out = []
     try:
         data = load(args.settings)
     except ValueError as e:
         sys.exit(f"{args.settings}: unparsable JSON ({e}), leaving it alone")
-    if merge_settings(data, args.hook):
+    if merge_settings(data, args.hook) | merge_footer(data, args.statusline, links):
         save(args.settings, data)
         out.append(f"changed {args.settings}")
 
