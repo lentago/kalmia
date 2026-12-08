@@ -20,34 +20,39 @@ transcript='' cwd='' model='' effort='' title='' repo='' repo_url='' pr_num='' p
 pr_state='' pr_kind='' ctx_pct='' ctx_size='' ctx_tok='' big='' cache_warm='' cache_exp=''
 rl5='' rl5_at='' rl7='' rl7_at='' cost='' dur='' api='' added='' removed=''
 
-# One jq pass, every value shell-quoted.
+# One jq pass, every value shell-quoted. Control characters (C0, DEL, C1) are
+# stripped from every value: titles and paths can come from content the model
+# read, and an escape sequence in them would reach the terminal.
 eval "$(jq -r '
-  @sh "transcript=\(.transcript_path // "")",
-  @sh "cwd=\(.workspace.current_dir // .cwd // "")",
-  @sh "model=\(.model.display_name // "")",
-  @sh "effort=\(.effort.level // "")",
-  @sh "title=\(.session_name // "")",
-  @sh "repo=\(if .workspace.repo.name then "\(.workspace.repo.owner)/\(.workspace.repo.name)" else "" end)",
-  @sh "repo_url=\(if .workspace.repo.name then "https://\(.workspace.repo.host)/\(.workspace.repo.owner)/\(.workspace.repo.name)" else "" end)",
-  @sh "pr_num=\(.pr.number // "" | tostring)",
-  @sh "pr_url=\(.pr.url // "")",
-  @sh "pr_state=\(.pr.review_state // "")",
-  @sh "pr_kind=\(.pr.kind // "")",
-  @sh "ctx_pct=\(.context_window.used_percentage // "" | tostring)",
-  @sh "ctx_size=\(.context_window.context_window_size // "" | tostring)",
-  @sh "ctx_tok=\(.context_window.total_input_tokens // (.context_window.current_usage // {} | (.input_tokens // 0) + (.cache_creation_input_tokens // 0) + (.cache_read_input_tokens // 0)) | tostring)",
-  @sh "big=\(.exceeds_200k_tokens // false | tostring)",
-  @sh "cache_warm=\(.prompt_cache.warm // "" | tostring)",
-  @sh "cache_exp=\(.prompt_cache.expires_at // "" | tostring)",
-  @sh "rl5=\(.rate_limits.five_hour.used_percentage // "" | tostring)",
-  @sh "rl5_at=\(.rate_limits.five_hour.resets_at // "" | tostring)",
-  @sh "rl7=\(.rate_limits.seven_day.used_percentage // "" | tostring)",
-  @sh "rl7_at=\(.rate_limits.seven_day.resets_at // "" | tostring)",
-  @sh "cost=\(.cost.total_cost_usd // "" | tostring)",
-  @sh "dur=\(.cost.total_duration_ms // "" | tostring)",
-  @sh "api=\(.cost.total_api_duration_ms // "" | tostring)",
-  @sh "added=\(.cost.total_lines_added // 0 | tostring)",
-  @sh "removed=\(.cost.total_lines_removed // 0 | tostring)"
+  def s: tostring | gsub("[[:cntrl:]]"; "");
+  # Numbers feed bash arithmetic, which would evaluate a crafted string: real numbers only.
+  def n: if type == "number" then tostring else "" end;
+  @sh "transcript=\(.transcript_path // "" | s)",
+  @sh "cwd=\(.workspace.current_dir // .cwd // "" | s)",
+  @sh "model=\(.model.display_name // "" | s)",
+  @sh "effort=\(.effort.level // "" | s)",
+  @sh "title=\(.session_name // "" | s)",
+  @sh "repo=\(if .workspace.repo.name then "\(.workspace.repo.owner)/\(.workspace.repo.name)" else "" end | s)",
+  @sh "repo_url=\(if .workspace.repo.name then "https://\(.workspace.repo.host)/\(.workspace.repo.owner)/\(.workspace.repo.name)" else "" end | s)",
+  @sh "pr_num=\(.pr.number // "" | n)",
+  @sh "pr_url=\(.pr.url // "" | s)",
+  @sh "pr_state=\(.pr.review_state // "" | s)",
+  @sh "pr_kind=\(.pr.kind // "" | s)",
+  @sh "ctx_pct=\(.context_window.used_percentage // "" | n)",
+  @sh "ctx_size=\(.context_window.context_window_size // "" | n)",
+  @sh "ctx_tok=\(.context_window.total_input_tokens // (.context_window.current_usage // {} | (.input_tokens // 0) + (.cache_creation_input_tokens // 0) + (.cache_read_input_tokens // 0)) | n)",
+  @sh "big=\(.exceeds_200k_tokens // false | s)",
+  @sh "cache_warm=\(.prompt_cache.warm // "" | s)",
+  @sh "cache_exp=\(.prompt_cache.expires_at // "" | n)",
+  @sh "rl5=\(.rate_limits.five_hour.used_percentage // "" | n)",
+  @sh "rl5_at=\(.rate_limits.five_hour.resets_at // "" | n)",
+  @sh "rl7=\(.rate_limits.seven_day.used_percentage // "" | n)",
+  @sh "rl7_at=\(.rate_limits.seven_day.resets_at // "" | n)",
+  @sh "cost=\(.cost.total_cost_usd // "" | n)",
+  @sh "dur=\(.cost.total_duration_ms // "" | n)",
+  @sh "api=\(.cost.total_api_duration_ms // "" | n)",
+  @sh "added=\(.cost.total_lines_added // 0 | n)",
+  @sh "removed=\(.cost.total_lines_removed // 0 | n)"
 ' <<<"$input" 2>/dev/null)"
 
 # This runs on every refresh, every 2 seconds per session, so it avoids subshells
@@ -111,6 +116,7 @@ if [ -n "$cwd" ] && st=$(timeout 1 git -C "$cwd" --no-optional-locks status --po
             fi
         done <<<"${st#*$'\n'}"
     fi
+    branch=${branch//[[:cntrl:]]/}
     row1+=" $MAG_B⎇ $branch$R"
     gs=""
     [[ $head =~ ahead\ ([0-9]+) ]]  && gs+=" $CYN↑${BASH_REMATCH[1]}$R"
@@ -158,11 +164,12 @@ if [ "$surf" = term ]; then
     [ -n "${SSH_CONNECTION:-}" ] && emu+="+ssh"
     surf+="·$emu"
 fi
+surf=${surf//[[:cntrl:]]/}
 session+=("$CYN$surf$R")
 
 # Remote Control: live state, linked to the session on claude.ai.
 if [ -n "${CLAUDE_CODE_BRIDGE_SESSION_ID:-}" ]; then
-    link "https://claude.ai/code/$CLAUDE_CODE_BRIDGE_SESSION_ID" "⇄ RC"
+    link "https://claude.ai/code/${CLAUDE_CODE_BRIDGE_SESSION_ID//[^A-Za-z0-9_-]/}" "⇄ RC"
     session+=("$GRN_B$L$R")
 else
     session+=("${RED_D}RC off$R")
@@ -170,8 +177,10 @@ fi
 
 # Which client sent the last full user turn. Shown only when it wasn't typed here.
 if [ -n "$transcript" ] && [ -r "$transcript" ]; then
-    client=$(tail -n 3000 "$transcript" 2>/dev/null | grep -F '"origin":{"kind":"human"}' | tail -n 20 \
-        | jq -r 'select(.type == "user" and (.isMeta | not)) | .clientPlatform // "here"' 2>/dev/null)
+    # grep only narrows the lines down (compact or spaced JSON); jq makes the real test.
+    client=$(tail -n 3000 "$transcript" 2>/dev/null | grep -E '"kind": ?"human"' | tail -n 20 \
+        | jq -r 'select(.type == "user" and .origin.kind == "human" and (.isMeta | not))
+                 | .clientPlatform // "here" | tostring | gsub("[[:cntrl:]]"; "")' 2>/dev/null)
     client=${client##*$'\n'}
     case "$client" in
         android|ios)   session+=("$YEL_B↩ phone ($client)$R") ;;

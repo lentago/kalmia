@@ -7,8 +7,9 @@ claude_session_titles: true
 # The three-row Claude Code footer (status line) and its GitHub link badges
 # (docs/claude-footer.md). Needs install_claude_code.
 claude_footer: true
-# footerLinksRegexes, merged only when the settings have none. Named groups fill
-# the {placeholders}; GitHub's /issues/N redirects to /pull/N for a PR.
+# footerLinksRegexes, merged only when the settings have none: a changed list
+# reaches only hosts without the key. Named groups fill the {placeholders};
+# GitHub's /issues/N redirects to /pull/N for a PR.
 claude_footer_links:
   - type: regex
     # owner/repo#N, not inside a path and not a file anchor such as README.md#3
@@ -22,12 +23,10 @@ claude_footer_links:
       uvularia|epigaea|solidago|shared-workflows|repo-template|\\.github|site-[a-z0-9-]+)#(?<num>\\d+)\\b"
     url: "https://github.com/lentago/{repo}/issues/{num}"
     label: "{repo}#{num}"
-  - type: regex
-    # bare cpitzi repo refs, e.g. minecraft-builds#12
-    pattern: "(?<![\\w./-])(?<repo>minecraft-builds|professional-endeavors|personal-matters|theoria|myosotis|\
-      essex-crossing-hoa|music-curator|reference-checker)#(?<num>\\d+)\\b"
-    url: "https://github.com/cpitzi/{repo}/issues/{num}"
-    label: "{repo}#{num}"
+# More rules, appended to the defaults above. This repo is public, so rules
+# naming private or personal repos belong in an uncommitted vars file passed with
+# -e @file, not here (docs/claude-footer.md).
+claude_footer_links_extra: []
 vscode_extensions: []
 vscode_font: "Droid Sans Mono"
 

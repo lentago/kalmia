@@ -80,12 +80,28 @@ in Claude's output. Claude Code keeps the latest five. The defaults link:
 |---|---|---|
 | `owner/repo#N` | `anthropics/claude-code#999` | that repo |
 | a bare lentago repo name | `kalmia#421`, `.github#404`, `site-lentago-dev#3` | `github.com/lentago/…` |
-| a bare cpitzi repo name | `minecraft-builds#12` | `github.com/cpitzi/…` |
 
 Every link goes to `/issues/N`, and GitHub redirects that to `/pull/N` for a
 pull request. A ref inside a path or a file anchor (`docs/x.md#3`) is not
 matched. Claude Code reads this key only from user, flag and managed settings,
 never from a repo's `.claude/settings.json`.
+
+`claude_footer_links_extra` adds rules after the defaults. This repo is public,
+so a rule that names private or personal repos goes in a vars file kept outside
+it, passed on the first run:
+
+```yaml
+# ~/kalmia-local.yml, not committed
+claude_footer_links_extra:
+  - type: regex
+    pattern: "(?<![\\w./-])(?<repo>my-repo|other-repo)#(?<num>\\d+)\\b"
+    url: "https://github.com/me/{repo}/issues/{num}"
+    label: "{repo}#{num}"
+```
+
+```bash
+ansible-playbook site.yml --tags claude-footer -e @~/kalmia-local.yml
+```
 
 ## Rollout
 
@@ -98,3 +114,9 @@ ansible-playbook site.yml --tags claude-footer                  # apply
 
 Running sessions pick up the new script on their next refresh. The status line
 renders in the terminal CLI.
+
+`statusLine` and `footerLinksRegexes` are written only when absent, so a later
+change to `claude_footer_links` or `claude_footer_links_extra` does not reach a
+host that already has the key. To take the new list there, delete
+`footerLinksRegexes` from `~/.claude/settings.json` and run the tag again. The
+script itself is replaced on every run, so its changes always arrive.

@@ -245,6 +245,6 @@
           --footer-links-env KALMIA_CLAUDE_FOOTER_LINKS
         executable: python3
       environment:
-        KALMIA_CLAUDE_FOOTER_LINKS: "{{ claude_footer_links | to_json }}"
+        KALMIA_CLAUDE_FOOTER_LINKS: "{{ (claude_footer_links + claude_footer_links_extra) | to_json }}"
       register: claude_footer_merge
       changed_when: "'changed' in claude_footer_merge.stdout"

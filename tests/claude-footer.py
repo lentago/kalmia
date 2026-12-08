@@ -120,6 +120,25 @@ with tempfile.TemporaryDirectory() as tmp:
     check("no client mark for a turn typed here", "↩" not in session, session)
     check("tmux named plainly", "term·tmux" in session and "alacritty" not in session, session)
 
+    # The same turn written as spaced JSON, keys in another order.
+    with open(transcript, "a") as fh:
+        fh.write(json.dumps({"clientPlatform": "web_claude_ai", "origin": {"kind": "human"}, "type": "user",
+                             "message": {"content": "from a browser"}}) + "\n")
+    session = render(full)[1]
+    check("client found in spaced JSON", "↩ web" in session, session)
+
+    # Hostile values: escape sequences in text, an expression where a number belongs.
+    marker = os.path.join(tmp, "pwned")
+    hostile = dict(full, session_name="ok\x1b]52;c;aGk=\x07title\u009b31m",
+                   cwd=repo + "\x1b[2J", context_window={"used_percentage": 5, "total_input_tokens": f"a[$(touch {marker})]"},
+                   cost={"total_cost_usd": 1, "total_lines_added": f"x[$(touch {marker})]"})
+    hostile["workspace"] = dict(full["workspace"], current_dir=repo + "\x1b[2J")
+    raw = render(hostile, rc, raw=True)
+    bad = [c for c in ("\x07", "\x1b]52", "\x1b[2J", "\u009b") if c in raw]
+    check("control characters stripped from displayed values", not bad, repr(bad))
+    check("title still shown without them", "ok]52;c;aGk=title31m" in OSC8.sub("", ANSI.sub("", raw)), repr(raw[:200]))
+    check("no arithmetic evaluation of payload strings", not os.path.exists(marker))
+
     clean = os.path.join(tmp, "clean")
     os.makedirs(clean)
     git(clean, "init", "-q", "-b", "trunk")
@@ -164,7 +183,7 @@ with tempfile.TemporaryDirectory() as tmp:
     check("missing links variable fails", out.returncode != 0 and json.load(open(settings)) == mine, out.stderr)
 
     # ── link patterns, as JavaScript would match them ────────────────────────
-    text = ("See lentago/kalmia#421, drosera#169, .github#404, minecraft-builds#12, anthropics/claude-code#999, "
+    text = ("See lentago/kalmia#421, drosera#169, .github#404, tool#12, anthropics/claude-code#999, "
             "docs/x.md#3, a/b/docs/y#4, foo-kalmia#5 and `kalmia#430`.")
     found = []
     for entry in footer_links:
@@ -173,7 +192,7 @@ with tempfile.TemporaryDirectory() as tmp:
             found.append(re.sub(r"\{(\w+)\}", lambda g: m.group(g.group(1)), entry["url"]))
     want = ["https://github.com/lentago/kalmia/issues/421", "https://github.com/anthropics/claude-code/issues/999",
             "https://github.com/lentago/drosera/issues/169", "https://github.com/lentago/.github/issues/404",
-            "https://github.com/lentago/kalmia/issues/430", "https://github.com/cpitzi/minecraft-builds/issues/12"]
+            "https://github.com/lentago/kalmia/issues/430"]
     check("link patterns match refs and skip paths", found == want, f"got {found}")
 
 if failures:
