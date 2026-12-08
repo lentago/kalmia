@@ -53,8 +53,12 @@ def merge_settings(data, hook):
         data["remoteControlAtStartup"] = True
         changed = True
     hooks = data.setdefault("hooks", {})
+    if not isinstance(hooks, dict):
+        sys.exit("settings: hooks is not an object, leaving the file alone")
     for event in HOOK_EVENTS:
         groups = hooks.setdefault(event, [])
+        if not isinstance(groups, list):
+            sys.exit(f"settings: hooks.{event} is not a list, leaving the file alone")
         present = any(
             h.get("command") == hook
             for g in groups if isinstance(g, dict)
@@ -68,6 +72,8 @@ def merge_settings(data, hook):
 
 def merge_desktop(data):
     prefs = data.setdefault("preferences", {})
+    if not isinstance(prefs, dict):
+        sys.exit("desktop config: preferences is not an object, leaving the file alone")
     if "ccRemoteControlDefaultEnabled" in prefs:
         return False
     prefs["ccRemoteControlDefaultEnabled"] = True

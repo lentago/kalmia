@@ -60,6 +60,12 @@ with tempfile.TemporaryDirectory() as home:
     append(t3, {"type": "custom-title", "customTitle": "box/kalmia-standing"})
     check("keeps a host-qualified name", run(home, "SessionStart", "s3", t3, session_title="box/kalmia-standing"), None)
 
+    t3b = os.path.join(home, "s3b.jsonl")
+    append(t3b, {"type": "custom-title", "customTitle": "feature/auth"})
+    check("a slash is not a host", run(home, "SessionStart", "s3b", t3b, session_title="feature/auth"), "box/term · feature/auth")
+    check("another host's prefix is a name, not ours",
+          run(home, "SessionStart", "s3c", t3b, session_title="otherbox/term · x"), "box/term · otherbox/term · x")
+
     t4 = os.path.join(home, "s4.jsonl")
     append(t4, {"type": "ai-title", "aiTitle": "Wall pane"})
     check("vscode surface", run(home, "UserPromptSubmit", "s4", t4, entrypoint="claude-vscode"), "box/vscode · Wall pane")
@@ -118,6 +124,14 @@ with tempfile.TemporaryDirectory() as d:
         json.dump(s, fh)
     merge()
     check("a user's off stays off", json.load(open(settings))["remoteControlAtStartup"], False)
+    with open(settings, "w") as fh:
+        json.dump({"hooks": ["odd"]}, fh)
+    odd = subprocess.run([sys.executable, MERGE, "--settings", settings, "--hook", "/h/cst"], capture_output=True, text=True)
+    check("an odd hooks shape is refused, file untouched",
+          (odd.returncode != 0, "leaving the file alone" in odd.stderr, json.load(open(settings))), (True, True, {"hooks": ["odd"]}))
+    with open(settings, "w") as fh:
+        json.dump({}, fh)
+    merge()
     check("missing desktop config is skipped",
           subprocess.run([sys.executable, MERGE, "--settings", settings, "--hook", "/h/cst", "--desktop-config", os.path.join(d, "nope.json")],
                          capture_output=True, text=True, check=True).stdout.strip(), "ok")

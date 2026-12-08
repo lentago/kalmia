@@ -27,8 +27,8 @@ How Claude Code behaves (checked on 2.1.339), and what the hook does about it:
     the first ai-title, which lands after the first prompt, and prefixes that
     on the second prompt.
   * A name someone gave (/rename, --name) is kept and prefixed. A name that is
-    already host-qualified ("<host>/<name>", the standing EMs and Director) is
-    left exactly as it is.
+    already qualified with this machine's host ("<host>/<name>", the standing
+    EMs and Director) is left exactly as it is. "feature/auth" is not a host.
   * A session resumed in another client gets the new surface.
 
 Set CLAUDE_HOST_LABEL to use a shorter host label than `hostname -s`.
@@ -44,10 +44,8 @@ import sys
 
 SEP = " · "
 SURFACES = {"cli": "term", "claude-vscode": "vscode", "claude-desktop": "desktop"}
-# One of ours: "<host>/<surface> · <base>".
+# One of ours: "<host>/<surface> · <base>", host being one of this machine's labels.
 OURS = re.compile(r"^(?P<host>[^/\s]+)/(?P<surface>[a-z][a-z0-9-]*) · (?P<base>.+)$", re.S)
-# Already host-qualified by someone else: "<host>/<name>" with no space before the slash.
-QUALIFIED = re.compile(r"^[^/\s]+/\S")
 STATE_DIR = os.path.join(
     os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "claude-session-title"
 )
@@ -56,6 +54,13 @@ DESKTOP_SESSIONS = os.path.expanduser("~/.config/Claude/claude-code-sessions")
 
 def host_label():
     return os.environ.get("CLAUDE_HOST_LABEL") or socket.gethostname().split(".")[0]
+
+
+def host_labels():
+    """Every label this machine's sessions are qualified with, lower-cased: ours,
+    the short hostname, and standing's STANDING_HOST when it is set."""
+    labels = {host_label(), socket.gethostname().split(".")[0], os.environ.get("STANDING_HOST")}
+    return {label.lower() for label in labels if label}
 
 
 def load_state(session_id):
@@ -108,9 +113,9 @@ def desktop_kind(session_id, state):
     Desktop names a record after its own id, which for remote-started sessions
     is not the CLI session id, so look for the id inside the records.
     """
-    if state.get("desktop_kind") not in (None, "desktop"):
+    if state.get("desktop_kind"):
         return state["desktop_kind"]
-    kind = "desktop"
+    kind, found = "desktop", False
     needle = session_id.encode()
     for path in glob.glob(os.path.join(DESKTOP_SESSIONS, "*", "*", "*.json")):
         try:
@@ -131,8 +136,10 @@ def desktop_kind(session_id, state):
         spawn = rec.get("remoteControlSpawn")
         if isinstance(spawn, dict):
             kind = "project" if spawn.get("projectThreadChild") else "remote"
+        found = True
         break
-    state["desktop_kind"] = kind
+    if found:  # no record yet: look again next time instead of caching a guess
+        state["desktop_kind"] = kind
     return kind
 
 
@@ -145,14 +152,14 @@ def surface(session_id, state):
     return SURFACES.get(entrypoint, entrypoint or "unknown")
 
 
-def wanted_title(current, ai, host, surf):
+def wanted_title(current, ai, host, surf, labels):
     """The title this session should have, or None to leave it alone."""
     if current:
         ours = OURS.match(current)
-        if ours:
+        if ours and ours.group("host").lower() in labels:
             base = ours.group("base")
-        elif QUALIFIED.match(current):
-            return None
+        elif current.split("/", 1)[0].lower() in labels and "/" in current:
+            return None  # host-qualified already ("<host>/<name>", standing)
         else:
             base = current
     else:
@@ -173,7 +180,7 @@ def main():
     if hook.get("transcript_path"):
         scan_titles(hook["transcript_path"], state)
     current = hook.get("session_title") or state.get("custom")
-    title = wanted_title(current, state.get("ai"), host_label(), surface(session_id, state))
+    title = wanted_title(current, state.get("ai"), host_label(), surface(session_id, state), host_labels())
     if title:
         state["custom"] = title
     save_state(session_id, state)

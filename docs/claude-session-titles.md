@@ -61,8 +61,10 @@ Checked on Claude Code 2.1.339 (2026-12-08):
   session carries Claude's own title, and Remote Control's placeholder
   (`<hostname>-<adjective>-<noun>`) already starts with the hostname.
 - **A name someone gave** (`/rename`, `--name`) is kept and prefixed on the
-  next prompt. A name that is already host-qualified (`<host>/<name>`, the
-  `standing` EMs and the Director) is left exactly as it is.
+  next prompt. A name already qualified with this machine's host
+  (`<host>/<name>`, the `standing` EMs and the Director) is left exactly as it
+  is. The host labels are the hook's own, `hostname -s` and `STANDING_HOST`, so
+  a name like `feature/auth` still gets the prefix.
 - **A session resumed in another client** gets that client's label.
 - Desktop shows a session's custom title for the CLI sessions it lists, so
   the same title appears in Desktop, on claude.ai/code and in `/resume`.
