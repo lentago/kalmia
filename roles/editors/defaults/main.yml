@@ -1,6 +1,9 @@
 ---
 install_vscode: true
 install_claude_code: true
+# Remote Control on by default and "<host>/<surface> · <title>" session titles
+# (docs/claude-session-titles.md). Needs install_claude_code.
+claude_session_titles: true
 vscode_extensions: []
 vscode_font: "Droid Sans Mono"
 

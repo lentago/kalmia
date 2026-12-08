@@ -176,3 +176,39 @@
       ansible.builtin.file:
         path: "/tmp/claude-{{ claude_code_version }}-linux-x64"
         state: absent
+
+# --- Claude Code: Remote Control by default, titles say where ---------------
+# Every interactive session starts with Remote Control, and the
+# claude-session-title hook renames it "<host>/<surface> · <title>" (term,
+# vscode, desktop, remote, project) so the Desktop Code view, claude.ai/code
+# and the phone show where each one runs. Merged into the user's own settings,
+# not templated: Claude rewrites them. See docs/claude-session-titles.md.
+- name: Set up Claude Code session titles and Remote Control
+  when:
+    - install_claude_code | bool
+    - claude_session_titles | bool
+  become: false
+  tags: [claude-session-titles]
+  block:
+    - name: Ensure ~/.local/bin exists
+      ansible.builtin.file:
+        path: "{{ target_home }}/.local/bin"
+        state: directory
+        mode: "0755"
+
+    - name: Install the claude-session-title hook
+      ansible.builtin.copy:
+        src: claude-session-title
+        dest: "{{ target_home }}/.local/bin/claude-session-title"
+        mode: "0755"
+
+    - name: Turn on Remote Control and the title hook in the Claude settings
+      ansible.builtin.script:
+        cmd: >-
+          claude-settings-merge
+          --settings {{ target_home }}/.claude/settings.json
+          --hook {{ target_home }}/.local/bin/claude-session-title
+          --desktop-config {{ target_home }}/.config/Claude/claude_desktop_config.json
+        executable: python3
+      register: claude_settings_merge
+      changed_when: "'changed' in claude_settings_merge.stdout"

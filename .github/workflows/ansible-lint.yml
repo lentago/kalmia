@@ -36,6 +36,9 @@ jobs:
       - name: minecraft_lan sync decisions (kalmia#328)
         run: python3 tests/bedrock-lan-sync-decide.py
 
+      - name: Claude session titles and settings merge
+        run: python3 tests/claude-session-title.py
+
       - name: Syntax check
         run: ansible-playbook --syntax-check -i inventory/hosts.yml site.yml
 

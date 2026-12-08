@@ -1,0 +1,196 @@
+#!/usr/bin/env python3
+"""claude-session-title: say where a Claude Code session runs, in its title.
+
+A UserPromptSubmit and SessionStart hook (installed by roles/editors into
+~/.claude/settings.json). It renames a session to
+
+    <host>/<surface> · <title>        e.g. cpitzi-ThinkPad/vscode · Fix the RC defaults
+
+so the Claude Desktop Code view, claude.ai/code and the mobile app (over Remote
+Control) and /resume all show which machine and which client each session is in.
+Host first, as in `standing`'s "<host>/<name>" (kalmia#330), so a list that cuts
+names short still shows it.
+
+Surfaces, from CLAUDE_CODE_ENTRYPOINT and Claude Desktop's own session record:
+  term     the CLI in a terminal                 (entrypoint cli)
+  vscode   the VS Code extension                 (claude-vscode)
+  desktop  Claude Desktop's Code tab             (claude-desktop)
+  remote   started on this machine from the Claude mobile app or claude.ai/code
+           (claude-desktop, record has remoteControlSpawn)
+  project  started by a claude.ai Project        (remoteControlSpawn.projectThreadChild)
+  sdk      headless / Agent SDK                  (sdk-*)
+
+How Claude Code behaves (checked on 2.1.339), and what the hook does about it:
+  * A hook's sessionTitle is a /rename. It is saved as the custom title, it
+    becomes the session's peer name, and it stops automatic titling for good.
+    So the hook never titles a session Claude has not titled yet. It waits for
+    the first ai-title, which lands after the first prompt, and prefixes that
+    on the second prompt.
+  * A name someone gave (/rename, --name) is kept and prefixed. A name that is
+    already qualified with this machine's host ("<host>/<name>", the standing
+    EMs and Director) is left exactly as it is. "feature/auth" is not a host.
+  * A session resumed in another client gets the new surface.
+
+Set CLAUDE_HOST_LABEL to use a shorter host label than `hostname -s`.
+Fails open: on any error it prints nothing and exits 0, so a prompt is never
+held up by it.
+"""
+import glob
+import json
+import os
+import re
+import socket
+import sys
+
+SEP = " · "
+SURFACES = {"cli": "term", "claude-vscode": "vscode", "claude-desktop": "desktop"}
+# One of ours: "<host>/<surface> · <base>", host being one of this machine's labels.
+OURS = re.compile(r"^(?P<host>[^/\s]+)/(?P<surface>[a-z][a-z0-9-]*) · (?P<base>.+)$", re.S)
+STATE_DIR = os.path.join(
+    os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "claude-session-title"
+)
+DESKTOP_SESSIONS = os.path.expanduser("~/.config/Claude/claude-code-sessions")
+
+
+def host_label():
+    return os.environ.get("CLAUDE_HOST_LABEL") or socket.gethostname().split(".")[0]
+
+
+def host_labels():
+    """Every label this machine's sessions are qualified with, lower-cased: ours,
+    the short hostname, and standing's STANDING_HOST when it is set."""
+    labels = {host_label(), socket.gethostname().split(".")[0], os.environ.get("STANDING_HOST")}
+    return {label.lower() for label in labels if label}
+
+
+def load_state(session_id):
+    try:
+        with open(os.path.join(STATE_DIR, session_id + ".json")) as fh:
+            state = json.load(fh)
+        return state if isinstance(state, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def save_state(session_id, state):
+    os.makedirs(STATE_DIR, exist_ok=True)
+    tmp = os.path.join(STATE_DIR, session_id + ".json.tmp")
+    with open(tmp, "w") as fh:
+        json.dump(state, fh)
+    os.replace(tmp, os.path.join(STATE_DIR, session_id + ".json"))
+
+
+def scan_titles(transcript, state):
+    """Fold the transcript's title entries since the last run into state."""
+    try:
+        size = os.path.getsize(transcript)
+    except OSError:
+        return
+    offset = state.get("offset", 0)
+    if offset > size:  # rewritten or replaced: start over
+        offset, state["ai"], state["custom"] = 0, None, None
+    with open(transcript, "rb") as fh:
+        fh.seek(offset)
+        data = fh.read()
+    end = data.rfind(b"\n") + 1  # leave a half-written last line for next time
+    for line in data[:end].splitlines():
+        if b'"ai-title"' not in line and b'"custom-title"' not in line:
+            continue
+        try:
+            entry = json.loads(line)
+        except ValueError:
+            continue
+        if entry.get("type") == "ai-title" and entry.get("aiTitle"):
+            state["ai"] = entry["aiTitle"]
+        elif entry.get("type") == "custom-title" and entry.get("customTitle"):
+            state["custom"] = entry["customTitle"]
+    state["offset"] = offset + end
+
+
+def desktop_kind(session_id, state):
+    """'remote', 'project' or 'desktop', from Claude Desktop's record of the session.
+
+    Desktop names a record after its own id, which for remote-started sessions
+    is not the CLI session id, so look for the id inside the records.
+    """
+    if state.get("desktop_kind"):
+        return state["desktop_kind"]
+    kind, found = "desktop", False
+    needle = session_id.encode()
+    for path in glob.glob(os.path.join(DESKTOP_SESSIONS, "*", "*", "*.json")):
+        try:
+            with open(path, "rb") as fh:
+                raw = fh.read()
+        except OSError:
+            continue
+        if needle not in raw:
+            continue
+        try:
+            rec = json.loads(raw)
+        except ValueError:
+            continue
+        if not isinstance(rec, dict):
+            continue
+        if rec.get("cliSessionId") != session_id and session_id not in (rec.get("priorCliSessionIds") or []):
+            continue
+        spawn = rec.get("remoteControlSpawn")
+        if isinstance(spawn, dict):
+            kind = "project" if spawn.get("projectThreadChild") else "remote"
+        found = True
+        break
+    if found:  # no record yet: look again next time instead of caching a guess
+        state["desktop_kind"] = kind
+    return kind
+
+
+def surface(session_id, state):
+    entrypoint = os.environ.get("CLAUDE_CODE_ENTRYPOINT", "")
+    if entrypoint == "claude-desktop":
+        return desktop_kind(session_id, state)
+    if entrypoint.startswith("sdk"):
+        return "sdk"
+    return SURFACES.get(entrypoint, entrypoint or "unknown")
+
+
+def wanted_title(current, ai, host, surf, labels):
+    """The title this session should have, or None to leave it alone."""
+    if current:
+        ours = OURS.match(current)
+        if ours and ours.group("host").lower() in labels:
+            base = ours.group("base")
+        elif current.split("/", 1)[0].lower() in labels and "/" in current:
+            return None  # host-qualified already ("<host>/<name>", standing)
+        else:
+            base = current
+    else:
+        base = ai
+    if not base:
+        return None
+    title = f"{host}/{surf}{SEP}{base}"
+    return None if title == current else title
+
+
+def main():
+    hook = json.load(sys.stdin)
+    session_id = hook.get("session_id")
+    event = hook.get("hook_event_name")
+    if not session_id or event not in ("UserPromptSubmit", "SessionStart"):
+        return
+    state = load_state(session_id)
+    if hook.get("transcript_path"):
+        scan_titles(hook["transcript_path"], state)
+    current = hook.get("session_title") or state.get("custom")
+    title = wanted_title(current, state.get("ai"), host_label(), surface(session_id, state), host_labels())
+    if title:
+        state["custom"] = title
+    save_state(session_id, state)
+    if title:
+        print(json.dumps({"hookSpecificOutput": {"hookEventName": event, "sessionTitle": title}}))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception:  # never hold up a prompt over a title
+        pass
+    sys.exit(0)
