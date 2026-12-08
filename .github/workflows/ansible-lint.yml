@@ -39,6 +39,9 @@ jobs:
       - name: Claude session titles and settings merge
         run: python3 tests/claude-session-title.py
 
+      - name: Claude footer, its settings merge and link patterns
+        run: python3 tests/claude-footer.py
+
       - name: Syntax check
         run: ansible-playbook --syntax-check -i inventory/hosts.yml site.yml
 

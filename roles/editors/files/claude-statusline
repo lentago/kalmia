@@ -1,0 +1,207 @@
+#!/usr/bin/env bash
+# Claude Code statusLine command: three rows.
+#   where:   user@host:cwd  owner/repo ⎇ branch git-state  PR #n
+#   session: title │ term·emulator │ ⇄ RC (link) │ ↩ last prompt's client │ clock
+#   meters:  [model · effort] ctx │ cache │ 5h · 7d limits │ $cost · time (api) · +lines −lines
+# Field reference: https://code.claude.com/docs/en/statusline (payload checked on 2.1.339).
+# Segments whose data is absent (no repo, no PR, no rate limits yet…) are skipped.
+#
+# Not in the payload, read from elsewhere (checked on 2.1.339):
+#   CLAUDE_CODE_ENTRYPOINT          cli / claude-vscode / claude-desktop / sdk-*: the surface.
+#   CLAUDE_CODE_BRIDGE_SESSION_ID   set only while Remote Control is connected; it goes on
+#                                   disconnect and returns (new id) on reconnect.
+#   transcript clientPlatform       on each user turn that arrived over Remote Control:
+#                                   android, ios, web_claude_ai, desktop_app. Absent when typed here.
+
+input=$(cat)
+
+# Set by the jq pass below; empty when the payload lacks them.
+transcript='' cwd='' model='' effort='' title='' repo='' repo_url='' pr_num='' pr_url=''
+pr_state='' pr_kind='' ctx_pct='' ctx_size='' ctx_tok='' big='' cache_warm='' cache_exp=''
+rl5='' rl5_at='' rl7='' rl7_at='' cost='' dur='' api='' added='' removed=''
+
+# One jq pass, every value shell-quoted.
+eval "$(jq -r '
+  @sh "transcript=\(.transcript_path // "")",
+  @sh "cwd=\(.workspace.current_dir // .cwd // "")",
+  @sh "model=\(.model.display_name // "")",
+  @sh "effort=\(.effort.level // "")",
+  @sh "title=\(.session_name // "")",
+  @sh "repo=\(if .workspace.repo.name then "\(.workspace.repo.owner)/\(.workspace.repo.name)" else "" end)",
+  @sh "repo_url=\(if .workspace.repo.name then "https://\(.workspace.repo.host)/\(.workspace.repo.owner)/\(.workspace.repo.name)" else "" end)",
+  @sh "pr_num=\(.pr.number // "" | tostring)",
+  @sh "pr_url=\(.pr.url // "")",
+  @sh "pr_state=\(.pr.review_state // "")",
+  @sh "pr_kind=\(.pr.kind // "")",
+  @sh "ctx_pct=\(.context_window.used_percentage // "" | tostring)",
+  @sh "ctx_size=\(.context_window.context_window_size // "" | tostring)",
+  @sh "ctx_tok=\(.context_window.total_input_tokens // (.context_window.current_usage // {} | (.input_tokens // 0) + (.cache_creation_input_tokens // 0) + (.cache_read_input_tokens // 0)) | tostring)",
+  @sh "big=\(.exceeds_200k_tokens // false | tostring)",
+  @sh "cache_warm=\(.prompt_cache.warm // "" | tostring)",
+  @sh "cache_exp=\(.prompt_cache.expires_at // "" | tostring)",
+  @sh "rl5=\(.rate_limits.five_hour.used_percentage // "" | tostring)",
+  @sh "rl5_at=\(.rate_limits.five_hour.resets_at // "" | tostring)",
+  @sh "rl7=\(.rate_limits.seven_day.used_percentage // "" | tostring)",
+  @sh "rl7_at=\(.rate_limits.seven_day.resets_at // "" | tostring)",
+  @sh "cost=\(.cost.total_cost_usd // "" | tostring)",
+  @sh "dur=\(.cost.total_duration_ms // "" | tostring)",
+  @sh "api=\(.cost.total_api_duration_ms // "" | tostring)",
+  @sh "added=\(.cost.total_lines_added // 0 | tostring)",
+  @sh "removed=\(.cost.total_lines_removed // 0 | tostring)"
+' <<<"$input" 2>/dev/null)"
+
+R=$'\033[0m'
+c() { printf '\033[%sm' "$1"; }
+SEP=" $(c '02;37')│$R "
+# shellcheck disable=SC1003  # ESC \ is the OSC 8 string terminator, not a quote escape
+link() { printf '\033]8;;%s\033\\%s\033]8;;\033\\' "$1" "$2"; }   # OSC 8 hyperlink
+tokens() { awk -v n="$1" 'BEGIN { if (n >= 1e6) printf "%.1fM", n/1e6; else if (n >= 1e3) printf "%.0fk", n/1e3; else printf "%d", n }'; }
+span() {   # milliseconds → 45s / 12m / 1h05m
+    local s=$(( ${1%.*} / 1000 ))
+    if (( s >= 3600 )); then printf '%dh%02dm' $((s / 3600)) $((s % 3600 / 60))
+    elif (( s >= 60 )); then printf '%dm' $((s / 60))
+    else printf '%ds' "$s"; fi
+}
+level() {  # percentage → green / yellow / bold red
+    local p=${1%.*}
+    if (( p >= 80 )); then printf '01;31'; elif (( p >= 50 )); then printf '00;33'; else printf '00;32'; fi
+}
+
+# ── Row 1: where ────────────────────────────────────────────────────────────
+row1=$(printf '%s%s@%s%s:%s%s%s' "$(c '01;32')" "$(whoami)" "$(hostname -s)" "$R" "$(c '01;34')" "${cwd/#$HOME/\~}" "$R")
+
+[ -n "$repo" ] && row1+=" $(c '00;37')$(link "$repo_url" "$repo")$R"
+
+# Git branch and working-tree state. Capped at 1s so a slow mount never stalls the footer.
+if [ -n "$cwd" ] && st=$(timeout 1 git -C "$cwd" --no-optional-locks status --porcelain=v1 -b 2>/dev/null); then
+    head=${st%%$'\n'*}
+    case "$head" in
+        "## No commits yet on "*) branch=${head##* } ;;
+        "## HEAD (no branch)"*)   branch="@$(git -C "$cwd" rev-parse --short HEAD 2>/dev/null)" ;;
+        *) branch=${head#\#\# }; branch=${branch%%...*}; branch=${branch%% *} ;;
+    esac
+    read -r staged modified untracked < <(tail -n +2 <<<"$st" | awk '
+        { x = substr($0, 1, 1); y = substr($0, 2, 1)
+          if (x == "?") u++; else { if (x != " ") s++; if (y != " ") m++ } }
+        END { print s + 0, m + 0, u + 0 }')
+    row1+=" $(c '01;35')⎇ $branch$R"
+    gs=""
+    [[ $head =~ ahead\ ([0-9]+) ]]  && gs+=" $(c '00;36')↑${BASH_REMATCH[1]}$R"
+    [[ $head =~ behind\ ([0-9]+) ]] && gs+=" $(c '00;36')↓${BASH_REMATCH[1]}$R"
+    (( staged ))    && gs+=" $(c '00;32')+$staged$R"
+    (( modified ))  && gs+=" $(c '00;33')~$modified$R"
+    (( untracked )) && gs+=" $(c '00;31')?$untracked$R"
+    [ -z "$gs" ] && gs=" $(c '00;32')✓$R"
+    row1+="$gs"
+fi
+
+if [ -n "$pr_num" ]; then
+    case "$pr_state" in
+        approved)          pc='00;32' ;;
+        changes_requested) pc='01;31' ;;
+        draft)             pc='02;37' ;;
+        *)                 pc='00;33' ;;
+    esac
+    if [ "$pr_kind" = mr ]; then ref="MR !$pr_num"; else ref="PR #$pr_num"; fi
+    label="$ref${pr_state:+ ${pr_state//_/ }}"
+    row1+=" $(c "$pc")$( [ -n "$pr_url" ] && link "$pr_url" "$label" || printf '%s' "$label")$R"
+fi
+
+# ── Row 2: session ──────────────────────────────────────────────────────────
+session=()
+[ -n "$title" ] && session+=("$(c '03')$title$R")
+
+# Surface, named as the session-title hook names it, plus the terminal it runs in.
+case "${CLAUDE_CODE_ENTRYPOINT:-cli}" in
+    cli)           surf=term ;;
+    claude-vscode) surf=vscode ;;
+    claude-desktop) surf=desktop ;;
+    sdk-*)         surf=sdk ;;
+    *)             surf=$CLAUDE_CODE_ENTRYPOINT ;;
+esac
+if [ "$surf" = term ]; then
+    # Inside tmux the outer terminal's variables belong to whichever window started the
+    # tmux server, not the one attached now, so tmux is all that can be said.
+    if [ -n "${TMUX:-}" ]; then emu=tmux
+    elif [ -n "${TERM_PROGRAM:-}" ]; then emu=$TERM_PROGRAM
+    elif [ -n "${GHOSTTY_RESOURCES_DIR:-}" ]; then emu=ghostty
+    elif [ -n "${ALACRITTY_WINDOW_ID:-}" ]; then emu=alacritty
+    else emu=${TERM:-?}; fi
+    [ -n "${SSH_CONNECTION:-}" ] && emu+="+ssh"
+    surf+="·$emu"
+fi
+session+=("$(c '00;36')$surf$R")
+
+# Remote Control: live state, linked to the session on claude.ai.
+if [ -n "${CLAUDE_CODE_BRIDGE_SESSION_ID:-}" ]; then
+    session+=("$(c '01;32')$(link "https://claude.ai/code/$CLAUDE_CODE_BRIDGE_SESSION_ID" "⇄ RC")$R")
+else
+    session+=("$(c '02;31')RC off$R")
+fi
+
+# Which client sent the last full user turn. Shown only when it wasn't typed here.
+if [ -n "$transcript" ] && [ -r "$transcript" ]; then
+    client=$(tail -n 3000 "$transcript" 2>/dev/null | grep -F '"origin":{"kind":"human"}' \
+        | jq -r 'select(.type == "user" and (.isMeta | not)) | .clientPlatform // "here"' 2>/dev/null | tail -n 1)
+    case "$client" in
+        android|ios)   session+=("$(c '01;33')↩ phone ($client)$R") ;;
+        web_claude_ai) session+=("$(c '01;33')↩ web$R") ;;
+        desktop_app)   [ "$surf" = desktop ] || session+=("$(c '01;33')↩ desktop app$R") ;;
+        ""|here)       ;;
+        *)             session+=("$(c '01;33')↩ $client$R") ;;
+    esac
+fi
+
+session+=("$(c '02;37')$(date +%H:%M)$R")
+row2=$(IFS=$'\x1f'; printf '%s' "${session[*]}")
+row2=${row2//$'\x1f'/$SEP}
+
+# ── Row 3: meters ───────────────────────────────────────────────────────────
+row3=""
+if [ -n "$model" ]; then
+    row3+="$(c '00;33')[$model${effort:+ · $effort}]$R"
+fi
+
+if [ -n "$ctx_pct" ]; then
+    row3+=" $(c '00;36')ctx ${ctx_pct%.*}%"
+    # used_percentage is of the auto-compact window (400k on 1M models by default), not of
+    # context_window_size, so the model's ceiling is shown separately as "max".
+    (( ${ctx_tok:-0} > 0 )) && row3+=" · $(tokens "$ctx_tok")"
+    [ -n "$ctx_size" ] && row3+="$(c '02;36') · $(tokens "$ctx_size") max$(c '00;36')"
+    row3+="$R"
+    [ "$big" = true ] && row3+=" $(c '00;33')>200k$R"
+fi
+
+if [ -n "$cache_warm" ]; then
+    left=$(( ${cache_exp:-0} - $(date +%s) ))
+    if [ "$cache_warm" = true ] && (( left > 0 )); then
+        row3+="${SEP}$(c '00;32')cache $(( (left + 59) / 60 ))m$R"
+    else
+        row3+="${SEP}$(c '02;37')cache cold$R"
+    fi
+fi
+
+limits=""
+if [ -n "$rl5" ]; then
+    limits+="$(c "$(level "$rl5")")5h ${rl5%.*}%$R"
+    [ -n "$rl5_at" ] && limits+="$(c '02;37') ↻$(date -d "@$rl5_at" +%H:%M)$R"
+fi
+if [ -n "$rl7" ]; then
+    [ -n "$limits" ] && limits+=" · "
+    limits+="$(c "$(level "$rl7")")7d ${rl7%.*}%$R"
+    [ -n "$rl7_at" ] && limits+="$(c '02;37') ↻$(date -d "@$rl7_at" '+%a %H:%M')$R"
+fi
+[ -n "$limits" ] && row3+="$SEP$limits"
+
+if [ -n "$cost" ]; then
+    spend="$(c '00;35')$(printf '$%.2f' "$cost")$R"
+    [ -n "$dur" ] && spend+=" · $(span "$dur")"
+    [ -n "$api" ] && spend+="$(c '02;37') (api $(span "$api"))$R"
+    (( added || removed )) && spend+=" · $(c '00;32')+$added$R $(c '00;31')−$removed$R"
+    row3+="$SEP$spend"
+fi
+
+for row in "$row1" "$row2" "${row3# }"; do
+    [ -n "$row" ] && printf '%s\n' "$row"
+done
+exit 0
