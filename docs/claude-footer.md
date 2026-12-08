@@ -60,6 +60,12 @@ signals are not in that JSON. They were checked on Claude Code 2.1.339
   `ALACRITTY_*`. Inside tmux those describe whichever window started the tmux
   server, so the footer says `tmux` and nothing more.
 
+The script runs on every refresh, every 2 seconds, in each open session. It
+uses bash for everything but `jq`, `git` and the transcript read. One run takes
+about 25 ms of CPU on the ThinkPad, which is roughly 1% of one core per open
+session. `git status` is cut off after 1 second, so a slow mount cannot stall
+the footer.
+
 `context_window.used_percentage` is measured against the auto-compact window,
 which is 400k by default on 1M-context models, not against
 `context_window_size`. The footer therefore prints the model's ceiling

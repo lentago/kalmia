@@ -50,27 +50,47 @@ eval "$(jq -r '
   @sh "removed=\(.cost.total_lines_removed // 0 | tostring)"
 ' <<<"$input" 2>/dev/null)"
 
-R=$'\033[0m'
-c() { printf '\033[%sm' "$1"; }
-SEP=" $(c '02;37')│$R "
+# This runs on every refresh, every 2 seconds per session, so it avoids subshells
+# and external commands where bash can do the work itself: colours are escape
+# sequences in variables, helpers write into variables (L, T, S, LV, J), and
+# times are formatted with printf's %()T. What is left is jq, git, and the
+# transcript read.
+R=$'\e[0m'
+GRN=$'\e[00;32m' GRN_B=$'\e[01;32m' YEL=$'\e[00;33m' YEL_B=$'\e[01;33m'
+RED=$'\e[00;31m' RED_B=$'\e[01;31m' RED_D=$'\e[02;31m' BLU_B=$'\e[01;34m'
+MAG=$'\e[00;35m' MAG_B=$'\e[01;35m' CYN=$'\e[00;36m' CYN_D=$'\e[02;36m'
+WHT=$'\e[00;37m' DIM=$'\e[02;37m' ITAL=$'\e[03m'
+SEP=" $DIM│$R "
+
 # shellcheck disable=SC1003  # ESC \ is the OSC 8 string terminator, not a quote escape
-link() { printf '\033]8;;%s\033\\%s\033]8;;\033\\' "$1" "$2"; }   # OSC 8 hyperlink
-tokens() { awk -v n="$1" 'BEGIN { if (n >= 1e6) printf "%.1fM", n/1e6; else if (n >= 1e3) printf "%.0fk", n/1e3; else printf "%d", n }'; }
-span() {   # milliseconds → 45s / 12m / 1h05m
+link() { printf -v L '\e]8;;%s\e\\%s\e]8;;\e\\' "$1" "$2"; }   # OSC 8 hyperlink → $L
+tokens() {  # 241002 → 241k, 1000000 → 1.0M, into $T
+    local n=${1%.*} t
+    if (( n >= 1000000 )); then t=$(( (n + 50000) / 100000 )); printf -v T '%d.%dM' $((t / 10)) $((t % 10))
+    elif (( n >= 1000 )); then printf -v T '%dk' $(( (n + 500) / 1000 ))
+    else T=$n; fi
+}
+span() {  # milliseconds → 45s / 12m / 1h05m, into $S
     local s=$(( ${1%.*} / 1000 ))
-    if (( s >= 3600 )); then printf '%dh%02dm' $((s / 3600)) $((s % 3600 / 60))
-    elif (( s >= 60 )); then printf '%dm' $((s / 60))
-    else printf '%ds' "$s"; fi
+    if (( s >= 3600 )); then printf -v S '%dh%02dm' $((s / 3600)) $((s % 3600 / 60))
+    elif (( s >= 60 )); then printf -v S '%dm' $((s / 60))
+    else printf -v S '%ds' "$s"; fi
 }
-level() {  # percentage → green / yellow / bold red
+level() {  # percentage → green / yellow / bold red, into $LV
     local p=${1%.*}
-    if (( p >= 80 )); then printf '01;31'; elif (( p >= 50 )); then printf '00;33'; else printf '00;32'; fi
+    if (( p >= 80 )); then LV=$RED_B; elif (( p >= 50 )); then LV=$YEL; else LV=$GRN; fi
 }
+join() {  # segments → one string with $SEP between them, into $J
+    local IFS=$'\x1f'
+    J="$*"
+    J=${J//$'\x1f'/$SEP}
+}
+printf -v now '%(%s)T' -1
 
 # ── Row 1: where ────────────────────────────────────────────────────────────
-row1=$(printf '%s%s@%s%s:%s%s%s' "$(c '01;32')" "$(whoami)" "$(hostname -s)" "$R" "$(c '01;34')" "${cwd/#$HOME/\~}" "$R")
+row1="$GRN_B${USER:-$(id -un)}@${HOSTNAME%%.*}$R:$BLU_B${cwd/#$HOME/\~}$R"
 
-[ -n "$repo" ] && row1+=" $(c '00;37')$(link "$repo_url" "$repo")$R"
+if [ -n "$repo" ]; then link "$repo_url" "$repo"; row1+=" $WHT$L$R"; fi
 
 # Git branch and working-tree state. Capped at 1s so a slow mount never stalls the footer.
 if [ -n "$cwd" ] && st=$(timeout 1 git -C "$cwd" --no-optional-locks status --porcelain=v1 -b 2>/dev/null); then
@@ -80,36 +100,44 @@ if [ -n "$cwd" ] && st=$(timeout 1 git -C "$cwd" --no-optional-locks status --po
         "## HEAD (no branch)"*)   branch="@$(git -C "$cwd" rev-parse --short HEAD 2>/dev/null)" ;;
         *) branch=${head#\#\# }; branch=${branch%%...*}; branch=${branch%% *} ;;
     esac
-    read -r staged modified untracked < <(tail -n +2 <<<"$st" | awk '
-        { x = substr($0, 1, 1); y = substr($0, 2, 1)
-          if (x == "?") u++; else { if (x != " ") s++; if (y != " ") m++ } }
-        END { print s + 0, m + 0, u + 0 }')
-    row1+=" $(c '01;35')⎇ $branch$R"
+    staged=0 modified=0 untracked=0
+    if [[ $st == *$'\n'* ]]; then
+        while IFS= read -r line; do
+            x=${line:0:1} y=${line:1:1}
+            if [[ $x == '?' ]]; then untracked=$((untracked + 1))
+            else
+                [[ $x != ' ' ]] && staged=$((staged + 1))
+                [[ $y != ' ' ]] && modified=$((modified + 1))
+            fi
+        done <<<"${st#*$'\n'}"
+    fi
+    row1+=" $MAG_B⎇ $branch$R"
     gs=""
-    [[ $head =~ ahead\ ([0-9]+) ]]  && gs+=" $(c '00;36')↑${BASH_REMATCH[1]}$R"
-    [[ $head =~ behind\ ([0-9]+) ]] && gs+=" $(c '00;36')↓${BASH_REMATCH[1]}$R"
-    (( staged ))    && gs+=" $(c '00;32')+$staged$R"
-    (( modified ))  && gs+=" $(c '00;33')~$modified$R"
-    (( untracked )) && gs+=" $(c '00;31')?$untracked$R"
-    [ -z "$gs" ] && gs=" $(c '00;32')✓$R"
+    [[ $head =~ ahead\ ([0-9]+) ]]  && gs+=" $CYN↑${BASH_REMATCH[1]}$R"
+    [[ $head =~ behind\ ([0-9]+) ]] && gs+=" $CYN↓${BASH_REMATCH[1]}$R"
+    (( staged ))    && gs+=" $GRN+$staged$R"
+    (( modified ))  && gs+=" $YEL~$modified$R"
+    (( untracked )) && gs+=" $RED?$untracked$R"
+    [ -z "$gs" ] && gs=" $GRN✓$R"
     row1+="$gs"
 fi
 
 if [ -n "$pr_num" ]; then
     case "$pr_state" in
-        approved)          pc='00;32' ;;
-        changes_requested) pc='01;31' ;;
-        draft)             pc='02;37' ;;
-        *)                 pc='00;33' ;;
+        approved)          pc=$GRN ;;
+        changes_requested) pc=$RED_B ;;
+        draft)             pc=$DIM ;;
+        *)                 pc=$YEL ;;
     esac
     if [ "$pr_kind" = mr ]; then ref="MR !$pr_num"; else ref="PR #$pr_num"; fi
-    label="$ref${pr_state:+ ${pr_state//_/ }}"
-    row1+=" $(c "$pc")$( [ -n "$pr_url" ] && link "$pr_url" "$label" || printf '%s' "$label")$R"
+    L="$ref${pr_state:+ ${pr_state//_/ }}"
+    [ -n "$pr_url" ] && link "$pr_url" "$L"
+    row1+=" $pc$L$R"
 fi
 
 # ── Row 2: session ──────────────────────────────────────────────────────────
 session=()
-[ -n "$title" ] && session+=("$(c '03')$title$R")
+[ -n "$title" ] && session+=("$ITAL$title$R")
 
 # Surface, named as the session-title hook names it, plus the terminal it runs in.
 case "${CLAUDE_CODE_ENTRYPOINT:-cli}" in
@@ -130,78 +158,83 @@ if [ "$surf" = term ]; then
     [ -n "${SSH_CONNECTION:-}" ] && emu+="+ssh"
     surf+="·$emu"
 fi
-session+=("$(c '00;36')$surf$R")
+session+=("$CYN$surf$R")
 
 # Remote Control: live state, linked to the session on claude.ai.
 if [ -n "${CLAUDE_CODE_BRIDGE_SESSION_ID:-}" ]; then
-    session+=("$(c '01;32')$(link "https://claude.ai/code/$CLAUDE_CODE_BRIDGE_SESSION_ID" "⇄ RC")$R")
+    link "https://claude.ai/code/$CLAUDE_CODE_BRIDGE_SESSION_ID" "⇄ RC"
+    session+=("$GRN_B$L$R")
 else
-    session+=("$(c '02;31')RC off$R")
+    session+=("${RED_D}RC off$R")
 fi
 
 # Which client sent the last full user turn. Shown only when it wasn't typed here.
 if [ -n "$transcript" ] && [ -r "$transcript" ]; then
-    client=$(tail -n 3000 "$transcript" 2>/dev/null | grep -F '"origin":{"kind":"human"}' \
-        | jq -r 'select(.type == "user" and (.isMeta | not)) | .clientPlatform // "here"' 2>/dev/null | tail -n 1)
+    client=$(tail -n 3000 "$transcript" 2>/dev/null | grep -F '"origin":{"kind":"human"}' | tail -n 20 \
+        | jq -r 'select(.type == "user" and (.isMeta | not)) | .clientPlatform // "here"' 2>/dev/null)
+    client=${client##*$'\n'}
     case "$client" in
-        android|ios)   session+=("$(c '01;33')↩ phone ($client)$R") ;;
-        web_claude_ai) session+=("$(c '01;33')↩ web$R") ;;
-        desktop_app)   [ "$surf" = desktop ] || session+=("$(c '01;33')↩ desktop app$R") ;;
+        android|ios)   session+=("$YEL_B↩ phone ($client)$R") ;;
+        web_claude_ai) session+=("$YEL_B↩ web$R") ;;
+        desktop_app)   [ "$surf" = desktop ] || session+=("$YEL_B↩ desktop app$R") ;;
         ""|here)       ;;
-        *)             session+=("$(c '01;33')↩ $client$R") ;;
+        *)             session+=("$YEL_B↩ $client$R") ;;
     esac
 fi
 
-session+=("$(c '02;37')$(date +%H:%M)$R")
-row2=$(IFS=$'\x1f'; printf '%s' "${session[*]}")
-row2=${row2//$'\x1f'/$SEP}
+printf -v clock '%(%H:%M)T' "$now"
+session+=("$DIM$clock$R")
+join "${session[@]}"
+row2=$J
 
 # ── Row 3: meters ───────────────────────────────────────────────────────────
-row3=""
-if [ -n "$model" ]; then
-    row3+="$(c '00;33')[$model${effort:+ · $effort}]$R"
-fi
-
+meters=()
+first=""
+[ -n "$model" ] && first="${YEL}[$model${effort:+ · $effort}]$R"
 if [ -n "$ctx_pct" ]; then
-    row3+=" $(c '00;36')ctx ${ctx_pct%.*}%"
+    ctx="${CYN}ctx ${ctx_pct%.*}%"
     # used_percentage is of the auto-compact window (400k on 1M models by default), not of
     # context_window_size, so the model's ceiling is shown separately as "max".
-    (( ${ctx_tok:-0} > 0 )) && row3+=" · $(tokens "$ctx_tok")"
-    [ -n "$ctx_size" ] && row3+="$(c '02;36') · $(tokens "$ctx_size") max$(c '00;36')"
-    row3+="$R"
-    [ "$big" = true ] && row3+=" $(c '00;33')>200k$R"
+    if (( ${ctx_tok:-0} > 0 )); then tokens "$ctx_tok"; ctx+=" · $T"; fi
+    if [ -n "$ctx_size" ]; then tokens "$ctx_size"; ctx+="$CYN_D · $T max"; fi
+    ctx+="$R"
+    [ "$big" = true ] && ctx+=" $YEL>200k$R"
+    first+="${first:+ }$ctx"
 fi
+[ -n "$first" ] && meters+=("$first")
 
 if [ -n "$cache_warm" ]; then
-    left=$(( ${cache_exp:-0} - $(date +%s) ))
+    left=$(( ${cache_exp%.*} - now ))
     if [ "$cache_warm" = true ] && (( left > 0 )); then
-        row3+="${SEP}$(c '00;32')cache $(( (left + 59) / 60 ))m$R"
+        meters+=("${GRN}cache $(( (left + 59) / 60 ))m$R")
     else
-        row3+="${SEP}$(c '02;37')cache cold$R"
+        meters+=("${DIM}cache cold$R")
     fi
 fi
 
 limits=""
 if [ -n "$rl5" ]; then
-    limits+="$(c "$(level "$rl5")")5h ${rl5%.*}%$R"
-    [ -n "$rl5_at" ] && limits+="$(c '02;37') ↻$(date -d "@$rl5_at" +%H:%M)$R"
+    level "$rl5"; limits+="${LV}5h ${rl5%.*}%$R"
+    if [ -n "$rl5_at" ]; then printf -v t '%(%H:%M)T' "${rl5_at%.*}"; limits+="$DIM ↻$t$R"; fi
 fi
 if [ -n "$rl7" ]; then
     [ -n "$limits" ] && limits+=" · "
-    limits+="$(c "$(level "$rl7")")7d ${rl7%.*}%$R"
-    [ -n "$rl7_at" ] && limits+="$(c '02;37') ↻$(date -d "@$rl7_at" '+%a %H:%M')$R"
+    level "$rl7"; limits+="${LV}7d ${rl7%.*}%$R"
+    if [ -n "$rl7_at" ]; then printf -v t '%(%a %H:%M)T' "${rl7_at%.*}"; limits+="$DIM ↻$t$R"; fi
 fi
-[ -n "$limits" ] && row3+="$SEP$limits"
+[ -n "$limits" ] && meters+=("$limits")
 
 if [ -n "$cost" ]; then
-    spend="$(c '00;35')$(printf '$%.2f' "$cost")$R"
-    [ -n "$dur" ] && spend+=" · $(span "$dur")"
-    [ -n "$api" ] && spend+="$(c '02;37') (api $(span "$api"))$R"
-    (( added || removed )) && spend+=" · $(c '00;32')+$added$R $(c '00;31')−$removed$R"
-    row3+="$SEP$spend"
+    printf -v spend '%s$%.2f%s' "$MAG" "$cost" "$R"
+    if [ -n "$dur" ]; then span "$dur"; spend+=" · $S"; fi
+    if [ -n "$api" ]; then span "$api"; spend+="$DIM (api $S)$R"; fi
+    (( added || removed )) && spend+=" · $GRN+$added$R $RED−$removed$R"
+    meters+=("$spend")
 fi
+row3=""
+if (( ${#meters[@]} )); then join "${meters[@]}"; row3=$J; fi
 
-for row in "$row1" "$row2" "${row3# }"; do
+for row in "$row1" "$row2" "$row3"; do
     [ -n "$row" ] && printf '%s\n' "$row"
 done
 exit 0

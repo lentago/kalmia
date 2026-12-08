@@ -131,6 +131,9 @@ with tempfile.TemporaryDirectory() as tmp:
     check("empty payload: where and session rows only", len(other) == 2, repr(other))
     check("surface from the entrypoint", other[1:] and other[1].startswith("vscode"), repr(other))
     check("garbage input still renders", len(render("not json")) == 2)
+    meters = render({"prompt_cache": {"warm": True, "expires_at": 4102444800}})
+    check("no leading separator when the meters row starts later",
+          len(meters) == 3 and meters[2].startswith("cache "), repr(meters))
 
     # ── settings merge ───────────────────────────────────────────────────────
     footer_links = yaml.safe_load(open(DEFAULTS))["claude_footer_links"]
