@@ -3,7 +3,7 @@ Description=brasenia PRs producer: the lentago org's pull requests as the prs pa
 After=network-online.target
 Wants=network-online.target
 RequiresMountsFor={{ pub_viewport_webroot }}
-ConditionPathIsMountPoint={{ pub_viewport_webroot }}
+StartLimitIntervalSec=0
 
 [Service]
 Type=simple
@@ -15,6 +15,7 @@ Environment=PYTHONDONTWRITEBYTECODE=1
 # empty, so the unit starts before the first seed and reads anonymously.
 LoadCredential=github-token:{{ pub_viewport_github_token_file }}
 WorkingDirectory={{ pub_brasenia_checkout }}/producers/prs
+ExecStartPre=/usr/bin/mountpoint -q {{ pub_viewport_webroot }}
 ExecStart=/usr/bin/python3 -m prs_producer --webroot {{ pub_viewport_webroot }} --interval {{ pub_viewport_prs_interval }}
 Restart=always
 RestartSec=10

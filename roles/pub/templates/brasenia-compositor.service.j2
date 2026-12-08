@@ -1,7 +1,7 @@
 [Unit]
 Description=brasenia compositor: rank the viewport pane bus, publish viewport/current.json
 RequiresMountsFor={{ pub_viewport_webroot }}
-ConditionPathIsMountPoint={{ pub_viewport_webroot }}
+StartLimitIntervalSec=0
 
 [Service]
 Type=simple
@@ -9,6 +9,7 @@ User={{ pub_viewport_user }}
 Group={{ pub_viewport_group }}
 Environment=PYTHONDONTWRITEBYTECODE=1
 WorkingDirectory={{ pub_brasenia_checkout }}
+ExecStartPre=/usr/bin/mountpoint -q {{ pub_viewport_webroot }}
 ExecStart=/usr/bin/python3 -m compositor --webroot {{ pub_viewport_webroot }} --url-base {{ pub_viewport_url_base }} --interval {{ pub_viewport_compositor_interval }}{{ ' --link-panes' if pub_viewport_link_panes else '' }}
 Restart=always
 RestartSec=10
