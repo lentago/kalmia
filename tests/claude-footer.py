@@ -9,6 +9,7 @@ wrappers stripped. Needs bash, jq and git, as the hosts do.
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -182,17 +183,34 @@ with tempfile.TemporaryDirectory() as tmp:
     out = merge("--footer-links-env", "KALMIA_NOPE")
     check("missing links variable fails", out.returncode != 0 and json.load(open(settings)) == mine, out.stderr)
 
-    # ── link patterns, as JavaScript would match them ────────────────────────
+    # ── link patterns, matched by JavaScript as Claude Code matches them ────
     text = ("See lentago/kalmia#421, drosera#169, .github#404, tool#12, anthropics/claude-code#999, "
             "docs/x.md#3, a/b/docs/y#4, foo-kalmia#5 and `kalmia#430`.")
-    found = []
-    for entry in footer_links:
-        pattern = re.sub(r"\(\?<(?=\w)", "(?P<", entry["pattern"])  # JS named groups → Python
-        for m in re.finditer(pattern, text, re.ASCII):
-            found.append(re.sub(r"\{(\w+)\}", lambda g: m.group(g.group(1)), entry["url"]))
     want = ["https://github.com/lentago/kalmia/issues/421", "https://github.com/anthropics/claude-code/issues/999",
             "https://github.com/lentago/drosera/issues/169", "https://github.com/lentago/.github/issues/404",
             "https://github.com/lentago/kalmia/issues/430"]
+    js = r"""
+const [rules, text] = JSON.parse(require("fs").readFileSync(0, "utf8"));
+const out = [];
+for (const r of rules) {
+  for (const m of text.matchAll(new RegExp(r.pattern, "g"))) {
+    out.push(r.url.replace(/\{(\w+)\}/g, (_, k) => encodeURIComponent(m.groups[k])));
+  }
+}
+console.log(JSON.stringify(out));
+"""
+    if shutil.which("node"):
+        out = subprocess.run(["node", "-e", js], input=json.dumps([footer_links, text]),
+                             capture_output=True, text=True)
+        check("node runs the link patterns", out.returncode == 0, out.stderr.strip())
+        found = json.loads(out.stdout or "[]")
+    else:  # no node: Python's re, with JavaScript's (?<name> rewritten. A weaker check.
+        print("note: node not found, link patterns checked with Python's re", file=sys.stderr)
+        found = []
+        for entry in footer_links:
+            pattern = re.sub(r"\(\?<(?=\w)", "(?P<", entry["pattern"])
+            for m in re.finditer(pattern, text, re.ASCII):
+                found.append(re.sub(r"\{(\w+)\}", lambda g: m.group(g.group(1)), entry["url"]))
     check("link patterns match refs and skip paths", found == want, f"got {found}")
 
 if failures:
