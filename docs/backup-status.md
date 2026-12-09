@@ -10,7 +10,7 @@ kalmia owns producing it (kalmia#428); epigaea consumes it.
 
 | Where | What | Applied by |
 |---|---|---|
-| neptune | `kalmia-nas-status.timer` (hourly) writes the btrfs scrub state of `/volume1` to `/volume1/lentago/status-src/nas.json` | `neptune.yml` → `neptune` role |
+| neptune | `kalmia-btrfs-scrub.timer` (monthly, #430) runs the scrub; `kalmia-nas-status.timer` (hourly) writes the btrfs scrub state of `/volume1` to `/volume1/lentago/status-src/nas.json` | `neptune.yml` → `neptune` role |
 | pve4 | `kalmia-backup-status.timer` (hourly) reads the cluster API with `pvesh`, folds in the neptune fragment and writes `web/status/backups.json` on the share | `pve-host.yml` → `pve_host` role (`pve_host_backup_status_nodes`) |
 
 The split exists because `pvesh` runs only on a PVE node and the scrub state
@@ -63,8 +63,20 @@ decision.
 
 ## Limits
 
-- neptune's `/etc/systemd/system` units survive reboots; a UGOS upgrade could
-  remove them. The fragment's `nas.fragment_stale` flag shows when that
-  happens.
+- **Scrub schedule (#430).** `kalmia-btrfs-scrub.timer` starts a scrub of
+  `/volume1` on the first Saturday of the month at 21:00, in the idle I/O
+  class, so a run of a few hours ends before `guests-weekly` (Sun 03:00).
+  `Persistent=true` runs a missed scrub at the next boot. With `-B` the unit's
+  result follows the scrub's exit status, which btrfs-progs documents as
+  non-zero when errors are found or the scrub is interrupted (unverified on
+  neptune until a scrub has run); see `systemctl status kalmia-btrfs-scrub`.
+- **If a UGOS update drops the units.** Units in `/etc/systemd/system` are
+  outside UGOS's package-managed paths, and they survived a neptune reboot,
+  but a firmware update is untested. Nothing alerts by itself. If the status
+  timer is gone, `nas.fragment_stale` turns `true` within a day. If only the
+  scrub timer is gone, the fragment stays fresh and the one signal is
+  `nas.scrub.last_run` not advancing (older than about 35 days means the
+  schedule is gone); no check reads it yet.
+  Recovery is re-running `neptune.yml`.
 - Writes use a temp file and a rename on the CIFS share, as in-place writes
   there are unreliable.

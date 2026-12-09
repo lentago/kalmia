@@ -1,0 +1,14 @@
+# {{ ansible_managed }}
+[Unit]
+Description=btrfs scrub of {{ neptune_btrfs_mount }}
+Documentation=https://github.com/lentago/kalmia/blob/main/docs/backup-status.md
+
+[Service]
+Type=oneshot
+# -B stays in the foreground so the unit's result is the scrub's result: a
+# non-zero exit means errors were found or the scrub was interrupted.
+ExecStart=/usr/bin/btrfs scrub start -B -c 3 {{ neptune_btrfs_mount }}
+# Refresh the fragment now, so backups.json shows the result within the hour.
+ExecStopPost=-/usr/bin/systemctl start --no-block kalmia-nas-status.service
+Nice=19
+TimeoutStartSec=infinity

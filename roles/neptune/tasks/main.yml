@@ -44,12 +44,40 @@
   become: true
   notify: Reload systemd
 
+- name: Deploy the kalmia-btrfs-scrub service
+  ansible.builtin.template:
+    src: kalmia-btrfs-scrub.service.j2
+    dest: /etc/systemd/system/kalmia-btrfs-scrub.service
+    owner: root
+    group: root
+    mode: "0644"
+  become: true
+  notify: Reload systemd
+
+- name: Deploy the kalmia-btrfs-scrub timer
+  ansible.builtin.template:
+    src: kalmia-btrfs-scrub.timer.j2
+    dest: /etc/systemd/system/kalmia-btrfs-scrub.timer
+    owner: root
+    group: root
+    mode: "0644"
+  become: true
+  notify: Reload systemd
+
 - name: Flush handlers so systemd sees the new units
   ansible.builtin.meta: flush_handlers
 
 - name: Enable and start the kalmia-nas-status timer
   ansible.builtin.systemd_service:
     name: kalmia-nas-status.timer
+    enabled: true
+    state: started
+  become: true
+  ignore_errors: "{{ ansible_check_mode }}"
+
+- name: Enable and start the kalmia-btrfs-scrub timer
+  ansible.builtin.systemd_service:
+    name: kalmia-btrfs-scrub.timer
     enabled: true
     state: started
   become: true
