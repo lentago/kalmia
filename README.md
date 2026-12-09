@@ -300,7 +300,8 @@ carry no Ansible — see [`docs/pve-host.md`](docs/pve-host.md).
 
 `neptune.yml` + the `neptune` role make the NAS a push target too: an hourly
 scrub-state fragment feeds `status/backups.json`, the backup status file the
-lab status board reads — see [`docs/backup-status.md`](docs/backup-status.md).
+lab status board reads — see [`docs/backup-status.md`](docs/backup-status.md). It
+also runs `corosync-qnetd`, the cluster's QDevice — see [`docs/qdevice.md`](docs/qdevice.md).
 
 The fourth: `pe-publish.yml` + the `pe_publish` role provision LXC 123, the
 self-hosted Actions runner that publishes `cpitzi/professional-endeavors` to

@@ -82,3 +82,62 @@
     state: started
   become: true
   ignore_errors: "{{ ansible_check_mode }}"
+
+# ----------------------------------------------------------------------------
+# corosync-qnetd: neptune is the QDevice host of homelab-cluster (#447, #445).
+# See docs/qdevice.md. UGOS has apt in a broken state (its own qemu, picom, vim
+# and ctdb lack their Debian dependencies), so ansible.builtin.apt would refuse
+# and --fix-broken would replace UGOS packages. Install the way it was done by
+# hand: download the two .debs and dpkg -i them. Their other dependencies are
+# already present and neither package overwrites an existing file.
+#
+# NEVER touch /etc/corosync/qnetd/nssdb: it holds the cluster's CA and signed
+# certificate. Nothing below reads, writes or removes it.
+# ----------------------------------------------------------------------------
+- name: Check whether corosync-qnetd is installed
+  ansible.builtin.command: dpkg-query -W -f='${Status}' corosync-qnetd
+  register: neptune_qnetd_dpkg
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  tags: [qnetd]
+
+- name: Install corosync-qnetd from downloaded packages
+  when: "'install ok installed' not in neptune_qnetd_dpkg.stdout"
+  become: true
+  tags: [qnetd]
+  block:
+    - name: Create a temporary download directory
+      ansible.builtin.tempfile:
+        state: directory
+        prefix: qnetd-
+      register: neptune_qnetd_tmp
+
+    - name: Download corosync-qnetd and libnss3-tools  # noqa: command-instead-of-module
+      ansible.builtin.command:
+        cmd: apt-get download corosync-qnetd libnss3-tools
+        chdir: "{{ neptune_qnetd_tmp.path }}"
+      changed_when: true
+
+    - name: Install the downloaded packages with dpkg
+      ansible.builtin.shell:
+        cmd: dpkg -i ./*.deb
+        chdir: "{{ neptune_qnetd_tmp.path }}"
+      changed_when: true
+  always:
+    - name: Remove the temporary download directory
+      ansible.builtin.file:
+        path: "{{ neptune_qnetd_tmp.path }}"
+        state: absent
+      when: neptune_qnetd_tmp.path is defined
+
+# UGOS's /usr/sbin/policy-rc.d (exit 101) stops package installs from starting
+# services, so enable and start it explicitly.
+- name: Enable and start corosync-qnetd
+  ansible.builtin.systemd:
+    name: corosync-qnetd.service
+    enabled: true
+    state: started
+  become: true
+  ignore_errors: "{{ ansible_check_mode }}"
+  tags: [qnetd]
