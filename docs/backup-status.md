@@ -1,0 +1,70 @@
+# Backup status file
+
+`http://pub.lan/status/backups.json` feeds the Backups lens of the lab status
+board ([epigaea#674](https://github.com/lentago/epigaea/issues/674)). Home
+Assistant's proxmoxve integration only sees the newest backup task per node,
+so a guest that drops out of a job goes unnoticed; this file lists every guest.
+kalmia owns producing it (kalmia#428); epigaea consumes it.
+
+## Pieces
+
+| Where | What | Applied by |
+|---|---|---|
+| neptune | `kalmia-nas-status.timer` (hourly) writes the btrfs scrub state of `/volume1` to `/volume1/lentago/status-src/nas.json` | `neptune.yml` → `neptune` role |
+| pve4 | `kalmia-backup-status.timer` (hourly) reads the cluster API with `pvesh`, folds in the neptune fragment and writes `web/status/backups.json` on the share | `pve-host.yml` → `pve_host` role (`pve_host_backup_status_nodes`) |
+
+The split exists because `pvesh` runs only on a PVE node and the scrub state
+is only readable on neptune. Neither reaches the other over SSH, so no new
+credential is involved: the fragment crosses through the NAS share both
+already use. neptune is a push target like the PVE nodes (no Ansible on the
+box), reached as `cpitzi` with passwordless sudo.
+
+```bash
+ansible-playbook -i neptune.local, -u cpitzi neptune.yml --check --diff
+ansible-playbook -i neptune.local, -u cpitzi neptune.yml
+ansible-playbook -i pve4, -u root pve-host.yml --check --diff
+ansible-playbook -i pve4, -u root pve-host.yml
+```
+
+Apply neptune first so the fragment exists. Inspect without writing:
+`ssh root@pve4 'kalmia-backup-status --print --dest x --nas-fragment /mnt/neptune-lentago/status-src/nas.json'`.
+
+## Fields (schema 1)
+
+Statuses, timestamps (ISO-8601 UTC) and counts only. No guest names,
+hostnames, addresses or secrets.
+
+| Field | Meaning |
+|---|---|
+| `schema` | Always `1` |
+| `generated_at` | When the file was written; the timer runs hourly |
+| `vzdump.storage` | Backup storage the counts come from (`neptune`) |
+| `vzdump.guests[]` | One entry per non-template guest in the cluster, by `vmid` |
+| `…guests[].type` | `qemu` or `lxc` |
+| `…guests[].covered` | `false` when no enabled vzdump job includes the guest (for example the bullpen runner pool, excluded by design) |
+| `…guests[].result` | `ok` when at least one archive exists, `none` when the storage holds none. vzdump removes a failed archive, so an archive is a success |
+| `…guests[].last_backup`, `age_hours`, `size_bytes` | Newest archive's time, age and size; null when `result` is `none` |
+| `…guests[].count`, `oldest_backup` | Archives held for the guest and the oldest one, to check against the job's `prune_backups` |
+| `vzdump.orphan_archives` | Archives for VMIDs that are no longer guests |
+| `vzdump.task_failures_7d` | vzdump tasks on any node in the last 7 days that ended with something other than OK or WARNINGS |
+| `vzdump.last_task_end`, `last_task_status` | Most recent vzdump task's end time and state (`ok`, `warnings` or `error`; the task's own error text is never published) |
+| `vzdump.jobs[]` | `id`, `enabled`, `schedule`, `prune_backups` for each cluster job |
+| `nas` | neptune's fragment, or `null` when it cannot be read |
+| `nas.generated_at` | When neptune wrote the fragment |
+| `nas.fragment_stale` | `true` when the fragment is older than 26 hours |
+| `nas.scrub.status` | `never`, `running`, `finished`, `aborted`, … as `btrfs scrub status` reports; `never` when no scrub has run |
+| `nas.scrub.last_run`, `duration_s` | Start time and length of the last scrub; null when `never` |
+| `nas.scrub.errors_found` | Sum of the errors the scrub reported; `0` for none, null when it never ran |
+| `offsite` | `null`: no second or off-site copy exists today. A future producer fills this in |
+
+SMART reallocated and pending sector counts (optional in #428) are not
+included: `smartctl` is not installed on neptune. Adding it is a separate
+decision.
+
+## Limits
+
+- neptune's `/etc/systemd/system` units survive reboots; a UGOS upgrade could
+  remove them. The fragment's `nas.fragment_stale` flag shows when that
+  happens.
+- Writes use a temp file and a rename on the CIFS share, as in-place writes
+  there are unreliable.

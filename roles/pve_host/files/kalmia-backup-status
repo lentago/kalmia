@@ -1,0 +1,190 @@
+#!/usr/bin/python3
+"""kalmia-backup-status: write status/backups.json for the Lab Status Backups lens.
+
+Runs on one PVE node (pve_host_backup_status_nodes). Reads the cluster API with
+pvesh (guests, the vzdump jobs, the archives on the backup storage, recent
+vzdump tasks), folds in the NAS scrub fragment that neptune's own timer writes
+(roles/neptune), and publishes one file to the NAS web share, where pub serves
+it at http://pub.lan/status/backups.json.
+
+Statuses, timestamps and counts only: no guest names, hostnames, addresses or
+secrets (pub.lan is LAN-readable with open directory browsing). The file is
+written to a temp name and renamed, because in-place writes on the CIFS share
+are unreliable. Stdlib only. Fields are documented in docs/backup-status.md.
+
+Managed by kalmia (roles/pve_host/files/kalmia-backup-status, #428).
+"""
+
+import argparse
+import datetime
+import json
+import os
+import socket
+import subprocess
+import sys
+import time
+
+SCHEMA = 1
+TASK_WINDOW_S = 7 * 86400
+# A NAS fragment older than this is reported as such, not trusted as current.
+NAS_STALE_S = 26 * 3600
+
+
+def iso(ts):
+    if ts is None:
+        return None
+    return datetime.datetime.fromtimestamp(int(ts), datetime.timezone.utc).strftime(
+        "%Y-%m-%dT%H:%M:%SZ"
+    )
+
+
+def task_state(task):
+    """ok, warnings or error. The raw status text can carry error detail."""
+    status = str(task.get("status", ""))
+    if status.startswith("OK"):
+        return "ok"
+    if status.startswith("WARNINGS"):
+        return "warnings"
+    return "error"
+
+
+def pvesh(*args):
+    out = subprocess.run(
+        ["pvesh", "get", *args, "--output-format", "json"],
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    ).stdout
+    return json.loads(out)
+
+
+def read_nas(path, now):
+    """The scrub fragment from neptune, or None when it cannot be read."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            frag = json.load(f)
+    except (OSError, ValueError):
+        return None
+    gen = frag.get("generated_at")
+    try:
+        age = now - datetime.datetime.strptime(gen, "%Y-%m-%dT%H:%M:%SZ").replace(
+            tzinfo=datetime.timezone.utc
+        ).timestamp()
+    except (TypeError, ValueError):
+        age = None
+    frag["fragment_stale"] = age is None or age > NAS_STALE_S
+    return frag
+
+
+def build(args, now):
+    node = socket.gethostname().split(".")[0]
+    guests = pvesh("/cluster/resources", "--type", "vm")
+    uncovered = {int(g["vmid"]) for g in pvesh("/cluster/backup-info/not-backed-up")}
+    archives = pvesh(
+        f"/nodes/{node}/storage/{args.storage}/content", "--content", "backup"
+    )
+    tasks = []
+    for n in pvesh("/nodes"):
+        try:
+            tasks += pvesh(
+                f"/nodes/{n['node']}/tasks",
+                "--typefilter", "vzdump",
+                "--since", str(now - TASK_WINDOW_S),
+                "--limit", "500",
+            )
+        except (subprocess.SubprocessError, ValueError):
+            continue  # an offline node has no task log to read
+    jobs = pvesh("/cluster/backup")
+
+    by_vmid = {}
+    for a in archives:
+        by_vmid.setdefault(int(a["vmid"]), []).append(a)
+
+    known = set()
+    out_guests = []
+    for g in sorted(guests, key=lambda g: int(g["vmid"])):
+        if g.get("template"):
+            continue
+        vmid = int(g["vmid"])
+        known.add(vmid)
+        arch = sorted(by_vmid.get(vmid, []), key=lambda a: a["ctime"])
+        last = arch[-1] if arch else None
+        out_guests.append(
+            {
+                "vmid": vmid,
+                "type": g.get("type"),
+                "covered": vmid not in uncovered,
+                "result": "ok" if last else "none",
+                "last_backup": iso(last["ctime"]) if last else None,
+                "age_hours": round((now - last["ctime"]) / 3600, 1) if last else None,
+                "size_bytes": last.get("size") if last else None,
+                "count": len(arch),
+                "oldest_backup": iso(arch[0]["ctime"]) if arch else None,
+            }
+        )
+
+    recent = [t for t in tasks if t.get("endtime")]
+    bad = [t for t in recent if task_state(t) == "error"]
+    last_task = max(tasks, key=lambda t: t.get("endtime") or 0, default=None)
+
+    return {
+        "schema": SCHEMA,
+        "generated_at": iso(now),
+        "vzdump": {
+            "storage": args.storage,
+            "guests": out_guests,
+            # Archives on the storage for a VMID that is no longer a guest.
+            "orphan_archives": sum(len(a) for v, a in by_vmid.items() if v not in known),
+            "task_failures_7d": len(bad),
+            "last_task_end": iso(last_task.get("endtime")) if last_task else None,
+            "last_task_status": task_state(last_task) if last_task else None,
+            "jobs": [
+                {
+                    "id": j.get("id"),
+                    "enabled": bool(j.get("enabled", 1)),
+                    "schedule": j.get("schedule"),
+                    "prune_backups": j.get("prune-backups"),
+                }
+                for j in sorted(jobs, key=lambda j: str(j.get("id")))
+            ],
+        },
+        "nas": read_nas(args.nas_fragment, now),
+        # A second or off-site copy. None exists today; fill this in when one does.
+        "offsite": None,
+    }
+
+
+def publish(doc, dest):
+    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    tmp = os.path.join(os.path.dirname(dest), ".backups.json.tmp")
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(doc, f, indent=2, sort_keys=True)
+        f.write("\n")
+        f.flush()
+        os.fsync(f.fileno())
+    try:
+        os.chmod(tmp, 0o644)
+    except OSError:
+        pass
+    os.replace(tmp, dest)
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    p.add_argument("--dest", required=True, help="path of backups.json")
+    p.add_argument("--nas-fragment", required=True, help="neptune's scrub fragment")
+    p.add_argument("--storage", default="neptune", help="PVE backup storage id")
+    p.add_argument("--print", action="store_true", help="print instead of writing")
+    args = p.parse_args()
+
+    doc = build(args, int(time.time()))
+    if args.print:
+        json.dump(doc, sys.stdout, indent=2, sort_keys=True)
+        print()
+    else:
+        publish(doc, args.dest)
+
+
+if __name__ == "__main__":
+    main()

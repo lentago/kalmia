@@ -1,0 +1,11 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Hourly backup status file
+
+[Timer]
+OnCalendar={{ pve_host_backup_status_on_calendar }}
+RandomizedDelaySec=2m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

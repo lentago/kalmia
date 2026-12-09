@@ -1,0 +1,10 @@
+---
+# Where the scrub fragment lands, on neptune's own filesystem. kalmia-backup-status
+# on a PVE node reads it over the NAS mount (/mnt/neptune-lentago/<same path
+# under the share>), so keep the two in step.
+neptune_status_src_dir: /volume1/lentago/status-src
+neptune_status_src_owner: cpitzi
+neptune_status_src_group: admin
+neptune_nas_status_path: "{{ neptune_status_src_dir }}/nas.json"
+neptune_btrfs_mount: /volume1
+neptune_nas_status_on_calendar: hourly

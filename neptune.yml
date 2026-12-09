@@ -1,0 +1,19 @@
+---
+# ============================================================================
+# neptune — the Ugreen NAS (UGOS, Debian 12). PUSH, like pve-host.yml: the NAS
+# carries no Ansible. Run it from a workstation whose key cpitzi accepts there
+# (passwordless sudo):
+#
+#   ansible-playbook -i neptune.local, -u cpitzi neptune.yml --check --diff
+#   ansible-playbook -i neptune.local, -u cpitzi neptune.yml
+#
+# See docs/backup-status.md.
+# ============================================================================
+- name: Publish the NAS scrub state for the backup status file
+  hosts: all
+  gather_facts: false
+  become: false
+
+  roles:
+    - role: neptune
+      tags: [neptune, backup_status]

@@ -1,0 +1,56 @@
+---
+# ============================================================================
+# neptune — the Ugreen NAS as a kalmia target, first role (#428). It writes
+# one fragment, the btrfs scrub state of /volume1, for the PVE-side producer
+# of status/backups.json. Runs as cpitzi with passwordless sudo (UGOS, no
+# direct root login); nothing here needs a new credential. See
+# docs/backup-status.md.
+# ============================================================================
+- name: Create the status-source directory on the share
+  ansible.builtin.file:
+    path: "{{ neptune_status_src_dir }}"
+    state: directory
+    owner: "{{ neptune_status_src_owner }}"
+    group: "{{ neptune_status_src_group }}"
+    mode: "0755"
+  become: true
+
+- name: Deploy kalmia-nas-status
+  ansible.builtin.copy:
+    src: kalmia-nas-status
+    dest: /usr/local/sbin/kalmia-nas-status
+    owner: root
+    group: root
+    mode: "0755"
+  become: true
+
+- name: Deploy the kalmia-nas-status service
+  ansible.builtin.template:
+    src: kalmia-nas-status.service.j2
+    dest: /etc/systemd/system/kalmia-nas-status.service
+    owner: root
+    group: root
+    mode: "0644"
+  become: true
+  notify: Reload systemd
+
+- name: Deploy the kalmia-nas-status timer
+  ansible.builtin.template:
+    src: kalmia-nas-status.timer.j2
+    dest: /etc/systemd/system/kalmia-nas-status.timer
+    owner: root
+    group: root
+    mode: "0644"
+  become: true
+  notify: Reload systemd
+
+- name: Flush handlers so systemd sees the new units
+  ansible.builtin.meta: flush_handlers
+
+- name: Enable and start the kalmia-nas-status timer
+  ansible.builtin.systemd_service:
+    name: kalmia-nas-status.timer
+    enabled: true
+    state: started
+  become: true
+  ignore_errors: "{{ ansible_check_mode }}"

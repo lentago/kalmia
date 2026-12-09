@@ -1,0 +1,88 @@
+#!/usr/bin/python3
+"""kalmia-nas-status: write neptune's btrfs scrub state as a JSON fragment.
+
+Runs on neptune (root, hourly). Reads `btrfs scrub status` for the data volume
+and writes <dest> atomically on the local filesystem. kalmia-backup-status on a
+PVE node folds the fragment into status/backups.json. Counts, statuses and
+timestamps only. A volume that has never been scrubbed reports status "never"
+and a null last_run.
+
+Managed by kalmia (roles/neptune/files/kalmia-nas-status, #428).
+"""
+
+import argparse
+import datetime
+import json
+import os
+import re
+import subprocess
+
+TS_FMT = "%a %b %d %H:%M:%S %Y"
+
+
+def now_iso():
+    return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def local_to_iso(text):
+    """btrfs prints local time without a zone; the box's local zone applies."""
+    try:
+        dt = datetime.datetime.strptime(re.sub(r"\s+", " ", text.strip()), TS_FMT)
+    except ValueError:
+        return None
+    return dt.astimezone().astimezone(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def duration_s(text):
+    m = re.fullmatch(r"(?:(\d+):)?(\d+):(\d+)", text.strip())
+    if not m:
+        return None
+    h, mi, s = (int(x or 0) for x in m.groups())
+    return h * 3600 + mi * 60 + s
+
+
+def parse(text):
+    fields = {}
+    for line in text.splitlines():
+        if ":" in line:
+            k, v = line.split(":", 1)
+            fields.setdefault(k.strip().lower(), v.strip())
+    if "scrub started" not in fields:
+        return {"status": "never", "last_run": None, "duration_s": None, "errors_found": None}
+    summary = fields.get("error summary", "")
+    if summary.startswith("no errors"):
+        errors = 0
+    else:
+        nums = [int(n) for n in re.findall(r"=(\d+)", summary)]
+        errors = sum(nums) if nums else None
+    return {
+        "status": fields.get("status", "unknown").lower(),
+        "last_run": local_to_iso(fields["scrub started"]),
+        "duration_s": duration_s(fields.get("duration", "")),
+        "errors_found": errors,
+    }
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    p.add_argument("--dest", required=True)
+    p.add_argument("--mount", default="/volume1")
+    args = p.parse_args()
+
+    out = subprocess.run(
+        ["btrfs", "scrub", "status", args.mount],
+        check=True, capture_output=True, text=True, timeout=60,
+    ).stdout
+    doc = {"schema": 1, "generated_at": now_iso(), "scrub": parse(out)}
+
+    os.makedirs(os.path.dirname(args.dest), exist_ok=True)
+    tmp = args.dest + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(doc, f, indent=2, sort_keys=True)
+        f.write("\n")
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, args.dest)
+
+
+if __name__ == "__main__":
+    main()

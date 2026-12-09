@@ -69,3 +69,14 @@ pve_host_mount_hook_allow:
   - vmid: 125
     key: mp0
     spec: /mnt/neptune-lentago/cpitzi/minecraft-ci,mp=/srv/minecraft-ci,ro=1
+
+# --- Backup status file (#428, docs/backup-status.md) ------------------------
+# The one node that writes status/backups.json. It needs the NAS share mounted
+# at /mnt/neptune-lentago (pve4 has it) and runs pvesh against the cluster API.
+pve_host_backup_status_nodes: [pve4]
+pve_host_backup_status_storage: neptune
+pve_host_backup_status_dest: /mnt/neptune-lentago/web/status/backups.json
+# neptune's scrub fragment (roles/neptune, neptune_nas_status_path), same file
+# seen through the share.
+pve_host_backup_status_nas_fragment: /mnt/neptune-lentago/status-src/nas.json
+pve_host_backup_status_on_calendar: hourly

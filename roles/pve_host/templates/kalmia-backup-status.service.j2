@@ -1,0 +1,10 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Write status/backups.json (per-guest vzdump results, NAS scrub)
+Documentation=https://github.com/lentago/kalmia/blob/main/docs/backup-status.md
+RequiresMountsFor=/mnt/neptune-lentago
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/kalmia-backup-status --dest {{ pve_host_backup_status_dest }} --nas-fragment {{ pve_host_backup_status_nas_fragment }} --storage {{ pve_host_backup_status_storage }}
+Nice=10

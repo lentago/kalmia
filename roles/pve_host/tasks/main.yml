@@ -84,3 +84,7 @@
 - name: Install the CI mount hook
   ansible.builtin.include_tasks: mount_hook.yml
   when: inventory_hostname in pve_host_mount_hook_nodes
+
+- name: Install the backup status producer
+  ansible.builtin.include_tasks: backup_status.yml
+  when: inventory_hostname in pve_host_backup_status_nodes

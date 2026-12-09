@@ -1,0 +1,38 @@
+---
+# status/backups.json producer (#428). Included only on the nodes in
+# pve_host_backup_status_nodes. See docs/backup-status.md.
+- name: Deploy kalmia-backup-status
+  ansible.builtin.copy:
+    src: kalmia-backup-status
+    dest: /usr/local/sbin/kalmia-backup-status
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Deploy the kalmia-backup-status service
+  ansible.builtin.template:
+    src: kalmia-backup-status.service.j2
+    dest: /etc/systemd/system/kalmia-backup-status.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload systemd
+
+- name: Deploy the kalmia-backup-status timer
+  ansible.builtin.template:
+    src: kalmia-backup-status.timer.j2
+    dest: /etc/systemd/system/kalmia-backup-status.timer
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload systemd
+
+- name: Flush handlers so systemd sees the new units
+  ansible.builtin.meta: flush_handlers
+
+- name: Enable and start the kalmia-backup-status timer
+  ansible.builtin.systemd_service:
+    name: kalmia-backup-status.timer
+    enabled: true
+    state: started
+  ignore_errors: "{{ ansible_check_mode }}"
