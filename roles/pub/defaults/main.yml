@@ -97,12 +97,11 @@ pub_viewport_home_ha_url: http://homeassistant.lan:8123
 pub_viewport_home_token_file: /etc/brasenia/ha-token
 pub_viewport_home_interval: 60
 # Entity ids kept off the home pane (each becomes a --hide): the kids'
-# bedroom doors, usually open, and the older, offline sensors on the same doors.
+# bedroom doors, usually open. The dead ZHA sensors that were on the same
+# doors were removed from Home Assistant on 2026-12-09 (epigaea#687).
 pub_viewport_home_hide:
   - binary_sensor.z_wave_door_window_sensor
   - binary_sensor.z_wave_door_window_sensor_2
-  - binary_sensor.hannahsroom
-  - binary_sensor.jacobsroom
 # The Home Assistant to-do list for brasenia's homework pane (brasenia#155,
 # ADR-0025): a kid-facing checklist on the wall, ticked with the office Roku's
 # remote. Each tick is a pub-signals line in the `homework` namespace; the home
