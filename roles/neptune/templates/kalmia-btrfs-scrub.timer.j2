@@ -1,0 +1,10 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Monthly btrfs scrub of {{ neptune_btrfs_mount }}
+
+[Timer]
+OnCalendar={{ neptune_scrub_on_calendar }}
+Persistent=true
+
+[Install]
+WantedBy=timers.target

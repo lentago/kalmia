@@ -8,3 +8,8 @@ neptune_status_src_group: admin
 neptune_nas_status_path: "{{ neptune_status_src_dir }}/nas.json"
 neptune_btrfs_mount: /volume1
 neptune_nas_status_on_calendar: hourly
+
+# Monthly btrfs scrub of the data volume (#430): first Saturday evening, so a
+# run of a few hours ends before guests-weekly (Sun 03:00). Idle I/O class
+# (-c 3) yields to the PVE backup jobs.
+neptune_scrub_on_calendar: "Sat *-*-1..7 21:00:00"
