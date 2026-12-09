@@ -66,13 +66,17 @@ decision.
 - **Scrub schedule (#430).** `kalmia-btrfs-scrub.timer` starts a scrub of
   `/volume1` on the first Saturday of the month at 21:00, in the idle I/O
   class, so a run of a few hours ends before `guests-weekly` (Sun 03:00).
-  `Persistent=true` runs a missed scrub at the next boot. A scrub that finds
-  errors makes the unit fail (`systemctl status kalmia-btrfs-scrub`).
+  `Persistent=true` runs a missed scrub at the next boot. With `-B` the unit's
+  result follows the scrub's exit status, which btrfs-progs documents as
+  non-zero when errors are found or the scrub is interrupted (unverified on
+  neptune until a scrub has run); see `systemctl status kalmia-btrfs-scrub`.
 - **If a UGOS update drops the units.** Units in `/etc/systemd/system` are
   outside UGOS's package-managed paths, and they survived a neptune reboot,
-  but a firmware update is untested. If the timers vanish, nothing alerts by
-  itself: `nas.fragment_stale` turns `true` within a day, and `scrub.last_run`
-  stops advancing (older than about 35 days means the schedule is gone).
+  but a firmware update is untested. Nothing alerts by itself. If the status
+  timer is gone, `nas.fragment_stale` turns `true` within a day. If only the
+  scrub timer is gone, the fragment stays fresh and the one signal is
+  `nas.scrub.last_run` not advancing (older than about 35 days means the
+  schedule is gone); no check reads it yet.
   Recovery is re-running `neptune.yml`.
 - Writes use a temp file and a rename on the CIFS share, as in-place writes
   there are unreliable.
