@@ -7,13 +7,13 @@
 #   ansible-playbook -i neptune.local, -u cpitzi neptune.yml --check --diff
 #   ansible-playbook -i neptune.local, -u cpitzi neptune.yml
 #
-# See docs/backup-status.md.
+# See docs/backup-status.md and docs/qdevice.md.
 # ============================================================================
-- name: Publish the NAS scrub state for the backup status file
+- name: Publish the NAS scrub state and run the cluster QDevice (corosync-qnetd)
   hosts: all
   gather_facts: false
   become: false
 
   roles:
     - role: neptune
-      tags: [neptune, backup_status]
+      tags: [neptune, backup_status, qnetd]
