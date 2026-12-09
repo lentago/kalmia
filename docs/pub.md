@@ -255,7 +255,7 @@ is why they run here and not on LXC 118 (no NAS mount, by design).
   at `/srv/claude-jobs` (the read-only `mp1` mount below) every 60 s and keeps
   `viewport/panes/fleet/` up as an `ambient` pane (`python3 -m
   fleet_producer`, WorkingDirectory `/srv/brasenia/producers/fleet`). It
-  carries `ConditionPathIsMountPoint=` for both mounts. It opens heartbeats,
+  carries `ExecStartPre=/usr/bin/mountpoint -q` for both mounts. It opens heartbeats,
   claim records and run `.meta` files, never a prompt or a log.
 - `brasenia-prs.service` (#278, brasenia#134) reads GitHub's search API and
   keeps `viewport/panes/prs/` up as an `ambient` pane: the `lentago` org's
@@ -415,10 +415,18 @@ what grants writes (Caddy sits in the same group for reads); the role ensures
 the group and the user. It creates `/srv/www/viewport/{panes,focus,state}`
 (only when `/srv/www` is mounted) and leaves their ownership and mode to the
 share. Each unit carries `RequiresMountsFor=/srv/www`, so it orders after the
-share's mount unit, and `ConditionPathIsMountPoint=/srv/www`, so it skips
-rather than writing to the container rootfs when the share is missing. In
+share's mount unit, and `ExecStartPre=/usr/bin/mountpoint -q /srv/www`, so it fails
+rather than writing to the container rootfs when the share is missing. A
+failed start is retried by `Restart=always` every 10 s, and
+`StartLimitIntervalSec=0` removes the start-rate limit, so a unit waits out
+any outage and starts on its own when the mount returns. The trade-off: a
+share that is missing for good (or the hand-attached `mp1` jobs mount for
+`brasenia-fleet`) is a retry loop every 10 s with the unit in `activating
+(auto-restart)`, not a quiet skip, and failed-unit monitoring sees it. The
+check tests only that a mount is present, not that the NAS answers; a hung
+mount passes it. In
 this container the share is an LXC bind mount (`mp0`) present before init
-starts, so the condition only ever bites on a misconfigured rebuild; the
+starts, so the check only ever bites on a mount blip or a misconfigured rebuild; the
 compositor also creates the three directories itself on start. Toggle:
 `pub_viewport_enabled`.
 
@@ -487,8 +495,8 @@ gid-1000 `webdrop` group, the same write path they use.
   whose latest action is `dismiss` and that it still shows), so applying a
   signal twice is harmless and nothing has to be marked done here.
 
-The unit carries the same `RequiresMountsFor` / `ConditionPathIsMountPoint`
-pair as the viewport units, so it skips rather than writing to the container
+The unit carries the same `RequiresMountsFor` / `ExecStartPre=mountpoint -q`
+pair as the viewport units, so it fails and retries rather than writing to the container
 rootfs when the share is missing. Toggle: `pub_signals_enabled`. Adding a
 client is a namespace in the defaults and a re-run of the play.
 
