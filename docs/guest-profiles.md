@@ -146,7 +146,7 @@ applied alone is undone by the next test run and shows as drift.
 | `vga` / serial | `std`, 16 MiB, plus `serial0` (as live) | A serial console for headless runs, plus a display for desktop checks |
 | `tablet` / `hotplug` / RNG | PVE defaults (on / `network,disk,usb` / none) | |
 | Power | `started` ignored | An apply must never stop a testbed mid-run |
-| Node | pve5 today; **pending #366** | #366 decides whether the testbeds and their snapshots move off pve5's 81.5%-full pool (to pve's unused `vmdata` ZFS pool or pve4) |
+| Node | pve5 today; **pending #366** | #366 decides whether the testbeds and their snapshots move off pve5's 81.5%-full pool (to pve4; pve's `vmdata` ZFS pool is gone with pve, retired 2026-12-09) |
 
 ## Profiles — LXCs
 
@@ -253,8 +253,8 @@ disk is on node-local `local-lvm`, so a move is an offline migration.
 
 | Node | Role |
 |---|---|
-| pve (i7-5557U, SMT, 15.5 GiB) | No guests. Its `vmdata` ZFS pool is a candidate home for the testbeds (#366) |
-| pve2 (i3-6100U, SMT, 7.6 GiB) | Quorum vote only. Never place guests |
+| pve (i7-5557U, SMT, 15.5 GiB) | **Retired 2026-12-09.** Never place guests |
+| pve2 (i3-6100U, SMT, 7.6 GiB) | **Retired 2026-12-09.** Never place guests |
 | pve3 (i5-8500T, 31.1 GiB) | HAOS, pinned. At most one batch CT beside it (CT 127). No write-heavy guest while #325 is open |
 | pve4 (i5-8500T, 31.1 GiB) | The LXC host: services, CI runners, agent workers, k3s-2 |
 | pve5 (i5-8500T, 31.1 GiB) | Workstations, testbeds (pending #366), grafana-stack, k3s-1 |

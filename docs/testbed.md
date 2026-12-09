@@ -25,9 +25,10 @@ Both autodetect to the correct profile via `site.yml`'s `pre_tasks`
 
 - User **`tester`**, password **`provision1`**, full sudo (Debian `sudo` group /
   Fedora `wheel`).
-- The **pve** node's root SSH key is in `tester`'s `authorized_keys`, so from
-  `pve`: `ssh tester@192.168.139.16` (xubuntu) /
-  `ssh tester@192.168.139.253` (fedora). Add your own key for other origins.
+- The `pristine` snapshots carry the root SSH key of the **pve** node in
+  `tester`'s `authorized_keys`. pve was retired on 2026-12-09, so that key no
+  longer opens a path: add your own key, then `ssh tester@192.168.139.16`
+  (xubuntu) / `ssh tester@192.168.139.253` (fedora).
 - `sshd` and `qemu-guest-agent` are already running on both.
 
 ## The reset loop (the whole point)
@@ -37,9 +38,9 @@ pre-customization state with install media detached. Reset to it between runs so
 every test starts from an identical fresh box:
 
 ```bash
-# from the laptop or any host that can reach pve
-ssh pve 'ssh pve5 "qm rollback 120 pristine && qm start 120"'   # xubuntu-test
-ssh pve 'ssh pve5 "qm rollback 121 pristine && qm start 121"'   # fedora-xfce-test
+# from the laptop or any host whose key pve5's root accepts
+ssh pve5 'qm rollback 120 pristine && qm start 120'   # xubuntu-test
+ssh pve5 'qm rollback 121 pristine && qm start 121'   # fedora-xfce-test
 ```
 
 Rollback restores the powered-off pristine disk; `qm start` boots a clean box.
@@ -114,7 +115,8 @@ baseline. The artifacts live on the on-prem cluster, not in this repo:
   (`/mnt/pve/neptune/template/iso/`): `xubuntu-26.04-autoinstall.iso` (Ubuntu
   autoinstall), `fedora-xfce-oemdrv.iso` (kickstart `OEMDRV` volume), plus the
   Fedora Everything netinstall ISO.
-- Source configs on `pve`: `/root/vmbuild/ubuntu/{autoinstall/user-data,grub.cfg}`
+- Source configs on `pve` (retired 2026-12-09; they need a new home before
+  the node is wiped): `/root/vmbuild/ubuntu/{autoinstall/user-data,grub.cfg}`
   and `/root/vmbuild/fedora/oemdrv/ks.cfg`.
 
 Ask Home Claude (run from `~`) to rebuild — it's live cluster work, not a repo PR.

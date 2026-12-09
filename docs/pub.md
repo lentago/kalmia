@@ -314,7 +314,7 @@ terraform API token gets HTTP 403), so `mp1` is attached on pve4 by hand.
 hotplugs into the running container:
 
 ```bash
-ssh root@pve.local "ssh pve4 'pct set 114 -mp1 /mnt/neptune-lentago/claude-jobs,mp=/srv/claude-jobs,ro=1'"
+ssh pve4 'pct set 114 -mp1 /mnt/neptune-lentago/claude-jobs,mp=/srv/claude-jobs,ro=1'
 ```
 
 Attached 2026-10-28. `ro=1` is the point: the viewport can read the queue
@@ -328,9 +328,9 @@ agent: the token must not land in a transcript or a shell history). The
 prompt doesn't echo: paste the token and press Enter.
 
 ```bash
-read -rsp 'Home Assistant token: ' T && echo && printf '%s' "$T" | ssh root@pve.local \
-  "ssh pve4 'pct exec 114 -- sh -c \"umask 077; cat > /etc/brasenia/ha-token\"'" ; unset T
-ssh root@pve.local "ssh pve4 'pct exec 114 -- systemctl restart brasenia-home'"
+read -rsp 'Home Assistant token: ' T && echo && printf '%s' "$T" | ssh pve4 \
+  'pct exec 114 -- sh -c "umask 077; cat > /etc/brasenia/ha-token"' ; unset T
+ssh pve4 'pct exec 114 -- systemctl restart brasenia-home'
 ```
 
 Home Assistant has no read-only role, so this token could operate the
@@ -346,9 +346,9 @@ copy it. Then, from your own terminal (not through an agent), paste it at the
 prompt, which doesn't echo:
 
 ```bash
-read -rsp 'Grafana token: ' T && echo && printf '%s' "$T" | ssh root@pve.local \
-  "ssh pve4 'pct exec 114 -- sh -c \"umask 077; cat > /etc/brasenia/grafana-token\"'" ; unset T
-ssh root@pve.local "ssh pve4 'pct exec 114 -- systemctl restart brasenia-grafana'"
+read -rsp 'Grafana token: ' T && echo && printf '%s' "$T" | ssh pve4 \
+  'pct exec 114 -- sh -c "umask 077; cat > /etc/brasenia/grafana-token"' ; unset T
+ssh pve4 'pct exec 114 -- systemctl restart brasenia-grafana'
 ```
 
 A Viewer token can only read dashboards. To revoke it, delete the token from
@@ -368,16 +368,16 @@ Both units restart, because `LoadCredential=` copies the file only when a
 unit starts:
 
 ```bash
-read -rsp 'GitHub token: ' T && echo && printf '%s' "$T" | ssh root@pve.local \
-  "ssh pve4 'pct exec 114 -- sh -c \"umask 077; cat > /etc/brasenia/github-token\"'" ; unset T
-ssh root@pve.local "ssh pve4 'pct exec 114 -- systemctl restart brasenia-prs brasenia-focus'"
+read -rsp 'GitHub token: ' T && echo && printf '%s' "$T" | ssh pve4 \
+  'pct exec 114 -- sh -c "umask 077; cat > /etc/brasenia/github-token"' ; unset T
+ssh pve4 'pct exec 114 -- systemctl restart brasenia-prs brasenia-focus'
 ```
 
 Then run the check. It reads the token on pub and prints the results but
 never the token:
 
 ```bash
-ssh root@pve.local "ssh pve4 'pct exec 114 -- /usr/local/sbin/brasenia-github-token-check'"
+ssh pve4 'pct exec 114 -- /usr/local/sbin/brasenia-github-token-check'
 ```
 
 - `token accepted: core limit 5000` means GitHub took the token. `token

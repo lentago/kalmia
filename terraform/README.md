@@ -29,7 +29,7 @@ operator-run step (it is an RBAC grant on shared infra — deliberately not
 automated):
 
 ```bash
-ssh root@pve.local
+ssh pve4
 
 pveum user add terraform@pve --comment "kalmia terraform provider (bpg/proxmox)"
 
@@ -74,9 +74,11 @@ contexts trust that CA out of band via Go's cert-pool env vars:
   from both, so the pool ends up with public roots **and** the PVE CA.
 
 The public CA cert is committed at [`pve-root-ca.pem`](pve-root-ca.pem) (a
-trust anchor, no private key). The node cert's SANs already include the IP
-endpoint (`192.168.139.8`) plus `pve`/`pve.local`, so no endpoint change is
-needed. CI sets both env vars in the workflow; locally they live in
+trust anchor, no private key). The provider's endpoint is pve4
+(`https://192.168.139.210:8006/`, `providers.tf`); pve4's node cert is signed
+by the same cluster CA and its SANs include `192.168.139.210`, so verification
+works against the IP. (The endpoint was pve, `192.168.139.8`, until pve and
+pve2 were retired on 2026-12-09.) CI sets both env vars in the workflow; locally they live in
 `~/.config/kalmia/proxmox.env` alongside the token (pointing at a copy at
 `~/.config/kalmia/pve-root-ca.pem`). If the CA is ever rotated, replace both
 copies.

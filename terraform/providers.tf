@@ -1,6 +1,6 @@
-# The cluster API endpoint, shared with the tag-style setter (cluster-options.tf).
+# The cluster API endpoint (pve4; pve and pve2 retired 2026-12-09), shared with the tag-style setter (cluster-options.tf).
 locals {
-  pve_endpoint = "https://192.168.139.8:8006/"
+  pve_endpoint = "https://192.168.139.210:8006/"
 }
 
 provider "proxmox" {
