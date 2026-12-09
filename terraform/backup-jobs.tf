@@ -7,7 +7,7 @@
 # provider v0.112.0 (exclude, bpg/terraform-provider-proxmox#2983) and
 # v0.115.0 (comment, #3107); both are now modelled and match jobs.cfg (#104).
 # guests-weekly's selection is `all 1` + `exclude` (everything EXCEPT HAOS and
-# xubuntu-ws, which have their own jobs, and the rebuildable CI runners and
+# xws, which have their own jobs, and the rebuildable CI runners and
 # agent workers, #377) — keep the pair together. `prevent_destroy` stays on
 # both: a recreate is still a backup-policy gap, even if it no longer loses
 # fields.
@@ -60,7 +60,7 @@ resource "proxmox_backup_job" "guests_weekly" {
   comment  = "Non-critical guests weekly auto-backup"
 
   # All guests except:
-  #   - VM 100 (HAOS, 4-hourly) and VM 102 (xubuntu-ws, daily): own jobs.
+  #   - VM 100 (HAOS, 4-hourly) and VM 102 (xws, daily): own jobs.
   #   - Agent workers 110-112, 116, 117: claytonia's guests, rebuilt from
   #     the forge image (cleared by claytonia's owner).
   #   - CI runners 123, 124, 126, 127, 130: rebuilt from the template plus their
@@ -100,7 +100,7 @@ resource "proxmox_backup_job" "workstation_daily" {
   enabled  = true
   comment  = "Primary workstation daily auto-backup"
 
-  # VM 102 (xubuntu-ws) only: the primary persistent Claude workspace, ~24h
+  # VM 102 (xws) only: the primary persistent Claude workspace, ~24h
   # RPO instead of guests-weekly's 7 days. Guest agent on, so snapshot mode
   # freezes the filesystem rather than taking a crash-consistent copy.
   vmid = ["102"]

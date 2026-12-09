@@ -1,6 +1,6 @@
 ---
 # dev_host — extras for the single dev host that runs the Director and EMs
-# (xubuntu-ws, #286). Gated by `dev_host` in group_vars/all.yml.
+# (xws, #286). Gated by `dev_host` in group_vars/all.yml.
 dev_host_nas_share: "//192.168.139.6/lentago"
 dev_host_nas_mountpoint: /mnt/lentago
 # Hand-placed, never in git: the cifs username/password. The fstab line points
@@ -19,7 +19,7 @@ dev_host_nas_options:
   - x-systemd.automount
 
 # --- Nightly mirror of the Claude state (#286) -------------------------------
-# xubuntu-ws is the single source of Claude memory and transcripts; VM 102 is
+# xws is the single source of Claude memory and transcripts; VM 102 is
 # otherwise only in the weekly vzdump. Never under web/: pub.lan serves that to
 # the whole LAN, and transcripts hold message text.
 dev_host_claude_backup_dest: "{{ dev_host_nas_mountpoint }}/claude-state/{{ ansible_hostname }}"

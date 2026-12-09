@@ -4,7 +4,7 @@
 A UserPromptSubmit and SessionStart hook (installed by roles/editors into
 ~/.claude/settings.json). It renames a session to
 
-    <host>/<surface> · <title>        e.g. cpitzi-ThinkPad/vscode · Fix the RC defaults
+    <host>/<surface> · <title>        e.g. driver/vscode · Fix the RC defaults
 
 so the Claude Desktop Code view, claude.ai/code and the mobile app (over Remote
 Control) and /resume all show which machine and which client each session is in.
@@ -32,6 +32,12 @@ How Claude Code behaves (checked on 2.1.339), and what the hook does about it:
   * A session resumed in another client gets the new surface.
 
 Set CLAUDE_HOST_LABEL to use a shorter host label than `hostname -s`.
+
+A renamed host: kalmia's `host_renames` (old name -> new name) is written to
+~/.config/claude-session-title/host-renames.json. A title qualified with one of
+this machine's former names is moved to the current one, "<old>/term · x" to
+"<new>/term · x" and standing's "<old>/<name>" to "<new>/<name>", instead of
+being prefixed a second time.
 Fails open: on any error it prints nothing and exits 0, so a prompt is never
 held up by it.
 """
@@ -50,6 +56,9 @@ STATE_DIR = os.path.join(
     os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "claude-session-title"
 )
 DESKTOP_SESSIONS = os.path.expanduser("~/.config/Claude/claude-code-sessions")
+HOST_RENAMES = os.path.join(
+    os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "claude-session-title", "host-renames.json"
+)
 
 
 def host_label():
@@ -61,6 +70,19 @@ def host_labels():
     the short hostname, and standing's STANDING_HOST when it is set."""
     labels = {host_label(), socket.gethostname().split(".")[0], os.environ.get("STANDING_HOST")}
     return {label.lower() for label in labels if label}
+
+
+def former_labels(labels):
+    """This machine's former names, lower-cased: the old names in host-renames.json
+    whose new name is one of its labels."""
+    try:
+        with open(HOST_RENAMES) as fh:
+            renames = json.load(fh)
+    except (OSError, ValueError):
+        return set()
+    if not isinstance(renames, dict):
+        return set()
+    return {str(old).lower() for old, new in renames.items() if str(new).lower() in labels}
 
 
 def load_state(session_id):
@@ -152,13 +174,17 @@ def surface(session_id, state):
     return SURFACES.get(entrypoint, entrypoint or "unknown")
 
 
-def wanted_title(current, ai, host, surf, labels):
+def wanted_title(current, ai, host, surf, labels, former=frozenset()):
     """The title this session should have, or None to leave it alone."""
     if current:
         ours = OURS.match(current)
-        if ours and ours.group("host").lower() in labels:
+        prefix, _, rest = current.partition("/")
+        if ours and ours.group("host").lower() in labels | former:
             base = ours.group("base")
-        elif current.split("/", 1)[0].lower() in labels and "/" in current:
+        elif rest and prefix.lower() in former:
+            title = f"{host}/{rest}"  # "<old host>/<name>" (standing), under the new name
+            return None if title == current else title
+        elif rest and prefix.lower() in labels:
             return None  # host-qualified already ("<host>/<name>", standing)
         else:
             base = current
@@ -180,7 +206,8 @@ def main():
     if hook.get("transcript_path"):
         scan_titles(hook["transcript_path"], state)
     current = hook.get("session_title") or state.get("custom")
-    title = wanted_title(current, state.get("ai"), host_label(), surface(session_id, state), host_labels())
+    labels = host_labels()
+    title = wanted_title(current, state.get("ai"), host_label(), surface(session_id, state), labels, former_labels(labels))
     if title:
         state["custom"] = title
     save_state(session_id, state)

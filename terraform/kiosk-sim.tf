@@ -51,7 +51,7 @@ resource "proxmox_virtual_environment_container" "kiosk_sim" {
     hostname = "kiosk-sim"
 
     user_account {
-      keys = [local.xubuntu_ws_ssh_public_key]
+      keys = [local.xws_ssh_public_key]
     }
 
     dns {

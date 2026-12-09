@@ -29,7 +29,7 @@ clone_repos: true              # needs gh auth or GH_TOKEN in the env
 # The single dev host that runs the Director and EMs (#286): adds the NAS mount,
 # pane, cluster SSH aliases and uv (roles/dev_host). Keyed on the hostname because
 # the xubuntu profile also builds the testbed VMs, which must not get any of it.
-dev_host: "{{ ansible_hostname == 'xubuntu-ws' }}"
+dev_host: "{{ ansible_hostname == 'xws' }}"
 
 # Hosts that ship Claude Code transcripts to the NAS and Loki (betula#161,
 # roles/claude_transcripts): every machine a person runs Claude Code on. Keyed on
@@ -37,10 +37,18 @@ dev_host: "{{ ansible_hostname == 'xubuntu-ws' }}"
 # profiles too and must not ship. claude-runner* workers are covered by drosera
 # and refused by the role.
 claude_transcripts_hosts:
-  - xubuntu-ws          # dev host (VM 102)
-  - cpitzi-ThinkPad     # viewer laptop (ubuntu_laptop)
+  - xws                 # dev host (VM 102)
+  - driver              # ThinkPad laptop (ubuntu_laptop)
   - penguin             # Chromebook (crostini / baguette)
 claude_transcripts: "{{ ansible_hostname in claude_transcripts_hosts }}"
+
+# Hosts renamed, former name -> current name (#439). The claude-session-title
+# hook reads this so a session titled under the old name is moved to the new one
+# rather than prefixed twice. Drop an entry once no live session carries the old
+# name (standing sessions keep theirs until they restart).
+host_renames:
+  xubuntu-ws: xws
+  cpitzi-ThinkPad: driver
 
 # Whether an unauthenticated gh is a hard failure when clone_repos is on.
 # Default false: now that cloning is on by default, a pristine first run — where

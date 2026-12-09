@@ -202,6 +202,20 @@
         dest: "{{ target_home }}/.local/bin/claude-session-title"
         mode: "0755"
 
+    # host_renames (group_vars/all.yml): titles under a host's former name are
+    # moved to its new one rather than prefixed twice.
+    - name: Ensure the hook's config directory exists
+      ansible.builtin.file:
+        path: "{{ target_home }}/.config/claude-session-title"
+        state: directory
+        mode: "0755"
+
+    - name: Tell the hook which hosts were renamed
+      ansible.builtin.copy:
+        content: "{{ (host_renames | default({})) | to_nice_json }}\n"
+        dest: "{{ target_home }}/.config/claude-session-title/host-renames.json"
+        mode: "0644"
+
     - name: Turn on Remote Control and the title hook in the Claude settings
       ansible.builtin.script:
         cmd: >-

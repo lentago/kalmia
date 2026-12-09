@@ -5,8 +5,8 @@ Claude Code terminal session a three-row footer. It also turns GitHub
 references in the conversation into clickable badges:
 
 ```text
-cpitzi@cpitzi-ThinkPad:~/repos/lentago/kalmia lentago/kalmia ⎇ main ✓ PR #421 approved
-cpitzi-ThinkPad/term · Fix the RC defaults │ term·alacritty │ ⇄ RC │ ↩ phone (android) │ 13:58
+cpitzi@driver:~/repos/lentago/kalmia lentago/kalmia ⎇ main ✓ PR #421 approved
+driver/term · Fix the RC defaults │ term·alacritty │ ⇄ RC │ ↩ phone (android) │ 13:58
 [Opus 5.5 · xhigh] ctx 61% · 241k · 1.0M max │ cache 47m │ 5h 83% ↻15:16 · 7d 61% ↻Fri 03:00 │ $12.35 · 1h15m (api 20m) · +582 −2
 … built-in row … · drosera#169 · lentago/kalmia#421
 ```

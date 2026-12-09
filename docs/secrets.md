@@ -1,4 +1,4 @@
-# Secrets for Claude sessions on xubuntu-ws
+# Secrets for Claude sessions on xws
 
 Two paths, one rule. Both are installed by the `dev_host` role (#343, with the
 `bw` install from #341/#342).
@@ -56,6 +56,6 @@ it. There is no on-disk fallback: with no tmpfs directory, `bw-unlock` fails.
 ansible-playbook site.yml --tags dev-host,shell --ask-become-pass
 ```
 
-Sudo on xubuntu-ws needs the password, so run it in your own terminal. Add
+Sudo on xws needs the password, so run it in your own terminal. Add
 `--check --diff` first to preview. `--tags` runs detect the profile on their
 own since #340. Open a new shell afterwards so `BWS_ACCESS_TOKEN` is picked up.

@@ -31,7 +31,7 @@ so autoextend there will fail. That pool is empty today.
 ## `local` holds no guest disks
 
 `local` is a directory on each node's root filesystem. A VM disk there can
-fill the hypervisor's `/` (xubuntu-ws did, at 32 of 68 GiB, until it moved to
+fill the hypervisor's `/` (xws did, at 32 of 68 GiB, until it moved to
 `local-lvm` on 2026-10-24). Its content types exclude `images` and `rootdir`
 so new disks can't land there. `storage.cfg` is cluster-wide and not managed
 by Terraform; set it once from any node:

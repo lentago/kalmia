@@ -44,7 +44,7 @@
 #   standing up                    with no repos: the Director only (as `standing director
 #                                  --open`, without attaching); EMs start on demand
 #   standing up --all              every repo, in ORDER below (explicit use only: 24 EMs at
-#                                  once overran xubuntu-ws's 16 GiB on 2026-12-05)
+#                                  once overran xws's 16 GiB on 2026-12-05)
 #   standing up --full-mcp REPO    give these EMs every MCP server the user, plugins and
 #                                  claude.ai configure, not just STANDING_EM_MCP's lean set;
 #                                  remembered on the pane, so `restart` keeps it (`down`, then
@@ -439,7 +439,7 @@ remote_control_args() {
 # The EM's MCP servers: only those in EM_MCP, none of the user's, the plugins' or
 # claude.ai's. Without this every EM starts its own copy of every local server
 # (GitHub in Docker, Grafana, Playwright twice, Context7): ~200 MB an EM, 24 EMs
-# overran xubuntu-ws on 2026-12-05. $1 = 1 (--full-mcp, now or remembered on the
+# overran xws on 2026-12-05. $1 = 1 (--full-mcp, now or remembered on the
 # pane) skips it, as do an empty STANDING_EM_MCP and a --mcp-config or
 # --strict-mcp-config of the caller's after `--`. --strict-mcp-config goes after
 # the file: --mcp-config takes several values and would otherwise swallow the

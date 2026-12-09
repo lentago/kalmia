@@ -1,4 +1,4 @@
-# SSH public key for the dev host (xubuntu-ws), seeded into every guest this
+# SSH public key for the dev host (xws), seeded into every guest this
 # layer defines via cloud-init `initialization.user_account.keys`, so a guest
 # that is created or rebuilt comes up already reachable from the dev host (#337).
 #
@@ -15,7 +15,9 @@
 # Scope: the key becomes root's authorized key in the guest (including
 # gha-runner, CT 115). Rotation: change the value below in a PR; existing
 # guests ignore it by design, so a rotation reaches only guests created or
-# rebuilt afterwards. See README § Destroy guards.
+# rebuilt afterwards. See README § Destroy guards. The key's own comment still
+# reads cpitzi@xubuntu-ws, the host's name when the key was made; it changes
+# only with a rotation.
 locals {
-  xubuntu_ws_ssh_public_key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIHfTzag/D3L36ciwHOomPzdc4vQQcojEZK+9FjNTOI0 cpitzi@xubuntu-ws"
+  xws_ssh_public_key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIHfTzag/D3L36ciwHOomPzdc4vQQcojEZK+9FjNTOI0 cpitzi@xubuntu-ws"
 }

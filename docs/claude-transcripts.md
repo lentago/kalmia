@@ -24,7 +24,7 @@ install is backfilled.
 ## Which hosts
 
 `claude_transcripts_hosts` in [`group_vars/all.yml`](../group_vars/all.yml):
-xubuntu-ws, the ThinkPad and the Chromebook. Keyed on the hostname
+xws, the ThinkPad and the Chromebook. Keyed on the hostname
 so the testbeds, which build the same profiles, never ship. The role refuses
 `claude-runner*` hosts: drosera's Alloy shipper already covers the bullpen.
 
