@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Keep pub's brasenia checkout on main and the viewport services on its code.
-# Run daily by brasenia-update.timer: a fast-forward-only pull of
+# Run every 15 minutes by brasenia-update.timer: a fast-forward-only pull of
 # BRASENIA_CHECKOUT, and when that moves HEAD, a try-restart of the
-# brasenia viewport services, so a merge to brasenia main runs on pub within a
-# day. Best-effort and credential-free: an unreachable GitHub or a failed
+# brasenia viewport services, so a merge to brasenia main runs on pub within
+# about 15 minutes. Best-effort and credential-free: an unreachable GitHub or a failed
 # restart is logged, never fatal. This used to ride on the Cast receiver
 # publisher, retired with the Cast client (brasenia ADR-0010, kalmia#174).
 set -euo pipefail

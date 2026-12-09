@@ -140,7 +140,7 @@
   when: pub_family_brief_enabled
 
 # ---------------------------------------------------------------------------
-# brasenia checkout and its daily update (kalmia#140, #174). The viewport
+# brasenia checkout and its 15-minute update (kalmia#140, #174). The viewport
 # services below run from this checkout; brasenia-update keeps it on main and
 # restarts them when it moves.
 # ---------------------------------------------------------------------------
