@@ -1,4 +1,4 @@
-# Proxmox VE node substrate — storage safety, the mount hook and Bluetooth
+# Proxmox VE node substrate — storage safety, the mount hook, Bluetooth and the console desktop
 
 Every guest disk lives on its node's `local-lvm` thin pool, on a single SSD.
 Guests are provisioned well past pool size on pve4 and pve5 (123% and 157% at
@@ -119,3 +119,26 @@ connect <MAC>
 `NoInputNoOutput` gives "just works" pairing, so a keyboard needs no passkey
 typed blind on a headless console. Apply only this part with
 `--tags bluetooth`.
+
+## Desktop
+
+The nodes in `pve_host_desktop_nodes` (pve and pve2) boot to an XFCE desktop
+on their console through LightDM, for the Bluetooth keyboard and mouse above.
+Chromium reaches the node's own web UI at `https://localhost:8006`. The role:
+
+| Piece | Why |
+|---|---|
+| `xfce4`, `xfce4-terminal`, `lightdm`, `chromium` | The desktop, about 300 MB with recommends |
+| `/etc/apt/preferences.d/kalmia-pve-desktop` | Pins `network-manager`, `modemmanager`, `connman` and `avahi-daemon` to -1, so no desktop recommends can put a second network stack on a node whose bridges belong to ifupdown2 |
+| `pve_host_desktop_user` (`cpitzi`), unprivileged | Debian's LightDM PAM stack refuses root. Use `su -` in a terminal for root work |
+| `sleep`/`suspend`/`hibernate` targets masked | A desktop idle policy must never suspend a node: it would drop its quorum vote |
+| `graphical.target` default, `lightdm` enabled | Boots to the greeter |
+
+The login user's password is set by hand, never by the role; the account
+stays locked until it is:
+
+```bash
+ssh -t root@<node> passwd cpitzi
+```
+
+Apply only this part with `--tags desktop`.
