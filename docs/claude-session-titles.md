@@ -72,7 +72,8 @@ Checked on Claude Code 2.1.339 (2026-12-08):
   machine's former names moves to the new one: `xubuntu-ws/term · x` becomes
   `xws/term · x`, and a standing `xubuntu-ws/lentago-director` becomes
   `xws/lentago-director`. Without the entry it would be prefixed a second time.
-  Drop an entry once no live session carries the old name.
+  Keep the entries, as Terraform's `moved` blocks are kept: an old session
+  resumed later still carries its old title, and only the entry moves it.
 - Desktop shows a session's custom title for the CLI sessions it lists, so
   the same title appears in Desktop, on claude.ai/code and in `/resume`.
 

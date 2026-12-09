@@ -44,8 +44,8 @@ claude_transcripts: "{{ ansible_hostname in claude_transcripts_hosts }}"
 
 # Hosts renamed, former name -> current name (#439). The claude-session-title
 # hook reads this so a session titled under the old name is moved to the new one
-# rather than prefixed twice. Drop an entry once no live session carries the old
-# name (standing sessions keep theirs until they restart).
+# rather than prefixed twice. Keep the entries, as Terraform's moved blocks are
+# kept: a session resumed later still carries its old title, and only this moves it.
 host_renames:
   xubuntu-ws: xws
   cpitzi-ThinkPad: driver
