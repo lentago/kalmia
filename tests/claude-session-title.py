@@ -19,6 +19,8 @@ def run(home, event, session_id, transcript, entrypoint="cli", session_title=Non
     if session_title:
         hook["session_title"] = session_title
     env = {"HOME": home, "PATH": os.environ.get("PATH", ""), "CLAUDE_HOST_LABEL": host}
+    if os.environ.get("XDG_CONFIG_HOME"):
+        env["XDG_CONFIG_HOME"] = os.environ["XDG_CONFIG_HOME"]
     if entrypoint is not None:
         env["CLAUDE_CODE_ENTRYPOINT"] = entrypoint
     out = subprocess.run([sys.executable, HOOK], input=json.dumps(hook), capture_output=True, text=True, env=env, check=True)
@@ -114,6 +116,10 @@ with tempfile.TemporaryDirectory() as home:
     check("another machine's old name is still a name",
           run(home, "UserPromptSubmit", "r4", t, session_title="elsewhere-old/kalmia-standing"), "box/term · elsewhere-old/kalmia-standing")
     check("the new name is left alone", run(home, "UserPromptSubmit", "r5", t, session_title="box/kalmia-standing"), None)
+    os.environ["XDG_CONFIG_HOME"] = os.path.join(home, "elsewhere")  # the role writes ~/.config regardless
+    check("found under ~/.config whatever XDG_CONFIG_HOME says",
+          run(home, "UserPromptSubmit", "r7", t, session_title="oldbox/term · y"), "box/term · y")
+    del os.environ["XDG_CONFIG_HOME"]
     with open(os.path.join(home, ".config", "claude-session-title", "host-renames.json"), "w") as fh:
         fh.write("not json")
     check("a broken renames file is ignored", run(home, "UserPromptSubmit", "r6", t, session_title="box/term · x"), None)

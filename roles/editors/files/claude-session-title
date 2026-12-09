@@ -56,9 +56,8 @@ STATE_DIR = os.path.join(
     os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "claude-session-title"
 )
 DESKTOP_SESSIONS = os.path.expanduser("~/.config/Claude/claude-code-sessions")
-HOST_RENAMES = os.path.join(
-    os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "claude-session-title", "host-renames.json"
-)
+# Where the role writes it: always under ~/.config, whatever XDG_CONFIG_HOME says.
+HOST_RENAMES = os.path.expanduser("~/.config/claude-session-title/host-renames.json")
 
 
 def host_label():
