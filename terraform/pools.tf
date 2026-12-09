@@ -40,7 +40,7 @@ locals {
   # to guest_meta without an entry here fails the plan.
   guest_vm_ids = {
     haos               = proxmox_virtual_environment_vm.haos.vm_id
-    xubuntu_ws         = proxmox_virtual_environment_vm.xubuntu_ws.vm_id
+    xws                = proxmox_virtual_environment_vm.xws.vm_id
     "xubuntu-test"     = proxmox_virtual_environment_vm.testbed["xubuntu-test"].vm_id
     "fedora-xfce-test" = proxmox_virtual_environment_vm.testbed["fedora-xfce-test"].vm_id
     grafana_stack      = proxmox_virtual_environment_container.grafana_stack.vm_id
@@ -66,6 +66,12 @@ resource "proxmox_virtual_environment_pool" "this" {
 
   pool_id = each.key
   comment = each.value
+}
+
+# guest_meta key renamed with the host (#439): keeps VM 102 in its pool.
+moved {
+  from = proxmox_pool_membership.guest["xubuntu_ws"]
+  to   = proxmox_pool_membership.guest["xws"]
 }
 
 resource "proxmox_pool_membership" "guest" {

@@ -19,6 +19,8 @@ def run(home, event, session_id, transcript, entrypoint="cli", session_title=Non
     if session_title:
         hook["session_title"] = session_title
     env = {"HOME": home, "PATH": os.environ.get("PATH", ""), "CLAUDE_HOST_LABEL": host}
+    if os.environ.get("XDG_CONFIG_HOME"):
+        env["XDG_CONFIG_HOME"] = os.environ["XDG_CONFIG_HOME"]
     if entrypoint is not None:
         env["CLAUDE_CODE_ENTRYPOINT"] = entrypoint
     out = subprocess.run([sys.executable, HOOK], input=json.dumps(hook), capture_output=True, text=True, env=env, check=True)
@@ -96,6 +98,31 @@ with tempfile.TemporaryDirectory() as home:
     # Fails open: bad input prints nothing and exits 0.
     bad = subprocess.run([sys.executable, HOOK], input="not json", capture_output=True, text=True, env={"HOME": home})
     check("fails open", (bad.returncode, bad.stdout), (0, ""))
+
+# A renamed host (kalmia's host_renames): titles under the old name move to the new one.
+with tempfile.TemporaryDirectory() as home:
+    t = os.path.join(home, "r.jsonl")
+    append(t, {"type": "ai-title", "aiTitle": "Fix the RC defaults"})
+    check("no renames file: an old prefix is someone else's",
+          run(home, "UserPromptSubmit", "r1", t, session_title="oldbox/term · Fix the RC defaults"),
+          "box/term · oldbox/term · Fix the RC defaults")
+    os.makedirs(os.path.join(home, ".config", "claude-session-title"))
+    with open(os.path.join(home, ".config", "claude-session-title", "host-renames.json"), "w") as fh:
+        json.dump({"OldBox": "box", "elsewhere-old": "elsewhere"}, fh)
+    check("moves its own title to the new name",
+          run(home, "UserPromptSubmit", "r2", t, session_title="oldbox/term · Fix the RC defaults"), "box/term · Fix the RC defaults")
+    check("moves a standing name to the new name",
+          run(home, "UserPromptSubmit", "r3", t, session_title="OldBox/lentago-director"), "box/lentago-director")
+    check("another machine's old name is still a name",
+          run(home, "UserPromptSubmit", "r4", t, session_title="elsewhere-old/kalmia-standing"), "box/term · elsewhere-old/kalmia-standing")
+    check("the new name is left alone", run(home, "UserPromptSubmit", "r5", t, session_title="box/kalmia-standing"), None)
+    os.environ["XDG_CONFIG_HOME"] = os.path.join(home, "elsewhere")  # the role writes ~/.config regardless
+    check("found under ~/.config whatever XDG_CONFIG_HOME says",
+          run(home, "UserPromptSubmit", "r7", t, session_title="oldbox/term · y"), "box/term · y")
+    del os.environ["XDG_CONFIG_HOME"]
+    with open(os.path.join(home, ".config", "claude-session-title", "host-renames.json"), "w") as fh:
+        fh.write("not json")
+    check("a broken renames file is ignored", run(home, "UserPromptSubmit", "r6", t, session_title="box/term · x"), None)
 
 # claude-settings-merge: adds what is missing, keeps what is there, idempotent.
 MERGE = os.path.join(os.path.dirname(HOOK), "claude-settings-merge")

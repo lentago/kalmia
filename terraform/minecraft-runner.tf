@@ -75,7 +75,7 @@ resource "proxmox_virtual_environment_container" "minecraft_runner" {
     hostname = "minecraft-runner"
 
     user_account {
-      keys = [local.xubuntu_ws_ssh_public_key]
+      keys = [local.xws_ssh_public_key]
     }
 
     dns {
@@ -169,7 +169,7 @@ resource "proxmox_virtual_environment_container" "minecraft_runner_2" {
     hostname = "minecraft-runner-2"
 
     user_account {
-      keys = [local.xubuntu_ws_ssh_public_key]
+      keys = [local.xws_ssh_public_key]
     }
 
     dns {
@@ -261,7 +261,7 @@ resource "proxmox_virtual_environment_container" "minecraft_runner_3" {
     hostname = "minecraft-runner-3"
 
     user_account {
-      keys = [local.xubuntu_ws_ssh_public_key]
+      keys = [local.xws_ssh_public_key]
     }
 
     dns {

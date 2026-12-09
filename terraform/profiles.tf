@@ -19,7 +19,7 @@
 
 locals {
   guest_profiles = {
-    # VM 102 xubuntu-ws (104 fedora-ws retired 2026-12-05)
+    # VM 102 xws (104 fedora-ws retired 2026-12-05)
     workstation = {
       machine       = "q35"
       scsi_hardware = "virtio-scsi-single"
@@ -149,8 +149,8 @@ locals {
       docs       = "`docs/guest-profiles.md` § Appliance VM; #357"
       backup_job = null
     }
-    xubuntu_ws = {
-      name       = "xubuntu-ws"
+    xws = {
+      name       = "xws"
       class      = "workstation"
       vm         = true
       file       = "vms.tf"

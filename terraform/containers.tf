@@ -61,7 +61,7 @@ resource "proxmox_virtual_environment_container" "n8n" {
     hostname = "n8n"
 
     user_account {
-      keys = [local.xubuntu_ws_ssh_public_key]
+      keys = [local.xws_ssh_public_key]
     }
 
     dns {
@@ -150,7 +150,7 @@ resource "proxmox_virtual_environment_container" "pub" {
     hostname = "pub"
 
     user_account {
-      keys = [local.xubuntu_ws_ssh_public_key]
+      keys = [local.xws_ssh_public_key]
     }
 
     dns {
@@ -228,7 +228,7 @@ resource "proxmox_virtual_environment_container" "grafana_stack" {
     hostname = "grafana-stack"
 
     user_account {
-      keys = [local.xubuntu_ws_ssh_public_key]
+      keys = [local.xws_ssh_public_key]
     }
 
     dns {
@@ -324,7 +324,7 @@ resource "proxmox_virtual_environment_container" "brasenia" {
     hostname = "brasenia"
 
     user_account {
-      keys = [local.xubuntu_ws_ssh_public_key]
+      keys = [local.xws_ssh_public_key]
     }
 
     dns {

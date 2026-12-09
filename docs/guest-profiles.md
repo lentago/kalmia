@@ -7,7 +7,7 @@ work this way. The per-guest comparison of live config, Terraform and target is
 in [`guest-profiles-gaps.md`](guest-profiles-gaps.md).
 
 Inputs (all lentago/kalmia unless noted): #367 (this work), the per-VM fixes
-#354, #356, #357 and #361, the xubuntu-ws assessment on #361, #358 (testbeds),
+#354, #356, #357 and #361, the xws assessment on #361, #358 (testbeds),
 #365 (`md-clear`/`ssbd`), #366 (pve5 NVMe and thin pool), #350 (Firewalla
 reservations) and #325 (pve3 NVMe stalls). The live inventory is the
 2026-11-28 `qm config`/`pct config` dump in #367.
@@ -25,7 +25,7 @@ guest moves:
 
 | Class | Guests | Purpose | Owner |
 |---|---|---|---|
-| Interactive workstation VM | 102 xubuntu-ws (104 fedora-ws retired 2026-12-05) | A persistent desktop/dev host where people and Claude sessions work all day | kalmia |
+| Interactive workstation VM | 102 xws (104 fedora-ws retired 2026-12-05) | A persistent desktop/dev host where people and Claude sessions work all day | kalmia |
 | Appliance VM with hardware passthrough | 100 haos | A vendor OS image bound to physical radios on one node, mission-critical at home | kalmia |
 | Disposable test VM | 120 xubuntu-test, 121 fedora-xfce-test | Reset to a `pristine` snapshot between provisioning runs ([`testbed.md`](testbed.md)) | kalmia |
 | CI runner LXC | 115 gha-runner, **123 pe-publish**, 124 minecraft-runner, 126 minecraft-runner-2, 127 minecraft-runner-3, 130 pm-publish | Run GitHub Actions jobs; rebuildable from template + playbook | kalmia |
@@ -285,7 +285,7 @@ Proposed rules:
    LXC needs a move or a resize first.
 
 **Thin pools.** Figures are from #366. **All ceilings below are proposals
-pending #366's trim experiment** (`fstrim` in xubuntu-ws, then re-measure pve5
+pending #366's trim experiment** (`fstrim` in xws, then re-measure pve5
 writes):
 
 | Node | `pve/data` used | Virtual size on it | Overcommit |
@@ -381,7 +381,7 @@ read as words in the tree.
 | VMID | Guest | class | owner | tier | area | backup | flags |
 |---|---|---|---|---|---|---|---|
 | 100 | haos | appliance | kalmia | critical | home | 4h | no-migrate, usb-passthrough |
-| 102 | xubuntu-ws | workstation | kalmia | critical | dev | daily | |
+| 102 | xws | workstation | kalmia | critical | dev | daily | |
 | 105 | grafana-stack | service | kalmia | critical | observability | weekly | |
 | 113 | n8n | service | kalmia | standard | automation | weekly | |
 | 114 | pub | service | kalmia | standard | web | weekly | |
@@ -464,7 +464,7 @@ and their membership live in [`terraform/pools.tf`](../terraform/pools.tf).
 | Pool | Comment | Members |
 |---|---|---|
 | `home` | Household: Home Assistant, the wall display, the kiosk | 100 haos, 118 brasenia, 128 kiosk-sim |
-| `dev` | Workstations, testbeds and benches | 102 xubuntu-ws, 120 xubuntu-test, 121 fedora-xfce-test |
+| `dev` | Workstations, testbeds and benches | 102 xws, 120 xubuntu-test, 121 fedora-xfce-test |
 | `platform` | Shared services: observability, web, automation | 105 grafana-stack, 113 n8n, 114 pub |
 | `ci` | GitHub Actions runners | 115 gha-runner, 123 pe-publish, 124 minecraft-runner, 126 minecraft-runner-2, 127 minecraft-runner-3, 130 pm-publish |
 | `k8s` | k3s cluster nodes | 119 k3s-1, 122 k3s-2 |

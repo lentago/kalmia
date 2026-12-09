@@ -43,7 +43,7 @@ resource "proxmox_virtual_environment_container" "gha_runner" {
     hostname = "gha-runner"
 
     user_account {
-      keys = [local.xubuntu_ws_ssh_public_key]
+      keys = [local.xws_ssh_public_key]
     }
 
     dns {

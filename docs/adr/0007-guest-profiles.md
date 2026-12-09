@@ -16,7 +16,7 @@ resource happened to set, and nothing said what a guest *should* look like.
 Between 2026-11-27 and 2026-11-28 that showed up as a run of one-VM fixes, each
 found by accident:
 
-- xubuntu-ws (VM 102) ran a CPU model that hid AVX2, and its disk wasn't
+- xws (VM 102, then named xubuntu-ws) ran a CPU model that hid AVX2, and its disk wasn't
   marked `ssd` (#354).
 - fedora-ws (VM 104) was parked but set to autostart into about 3 GiB of
   headroom (#356).

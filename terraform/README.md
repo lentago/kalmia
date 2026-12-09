@@ -16,7 +16,7 @@ Since #30 the layer also owns the cluster's two vzdump **backup jobs**
 ([`backup-jobs.tf`](backup-jobs.tf)) — the backup *policy* sits under the
 same drift detection as the guests it protects. Read that file's header
 before touching them: `guests-weekly` backs up `all` guests except its `exclude`
-list (HAOS and xubuntu-ws, which have their own jobs, and the rebuildable CI
+list (HAOS and xws, which have their own jobs, and the rebuildable CI
 runners and agent workers, #377).
 
 Suite boundary (2026-07-04): **kalmia = local infra, solidago = cloud infra.**
@@ -162,7 +162,7 @@ runs use the `cpitzi-iac` IAM credentials already on the workstation.
 | 113 | lxc | n8n | pve4 | 1 |
 | 114 | lxc | pub | pve4 | 1 |
 | 105 | lxc | grafana-stack | pve5 | 3 |
-| 102 | qemu | xubuntu-ws | pve5 | 3 |
+| 102 | qemu | xws | pve5 | 3 |
 | 104 | qemu | fedora-ws (retired 2026-12-05: `removed` block in `vms.tf`) | pve5 | 3 |
 | 120 | qemu | xubuntu-test | pve5 | 3 |
 | 121 | qemu | fedora-xfce-test | pve5 | 3 |
@@ -246,7 +246,7 @@ pipeline-recreatable guests unguarded so ordinary replacements still work.
 | n8n CT 113 | `container.n8n` | yes | Import-only: `keyctl`, root@pam-created. Stays guarded until its two-step retirement (#124) |
 | pub CT 114 | `container.pub` | yes | Import-only: NAS bind mount is root@pam-only |
 | grafana-stack CT 105 | `container.grafana_stack` | yes | Import-only: build template gone, live state unrebuildable |
-| xubuntu-ws VM 102 | `vm.xubuntu_ws` | yes | Import-only: the workstation disk holds unrecoverable state. (fedora-ws VM 104 was retired 2026-12-05 by a `removed` block with `destroy = false`, then `qm destroy` by hand: the pattern for retiring a guarded guest) |
+| xws VM 102 | `vm.xws` | yes | Import-only: the workstation disk holds unrecoverable state. (fedora-ws VM 104 was retired 2026-12-05 by a `removed` block with `destroy = false`, then `qm destroy` by hand: the pattern for retiring a guarded guest) |
 | testbeds VM 120, 121 | `vm.testbed` | yes | Import-only: disks and `pristine` snapshots can't be rebuilt by the pipeline |
 | k3s CT 119, 122 | `container.k3s` | yes | `keyctl` ⇒ root@pam pre-create + import (see Rails below), so effectively import-only |
 | HAOS VM 100 | `vm.haos` | yes | Hardware-pinned USB radios (since #28) |

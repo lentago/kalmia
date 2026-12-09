@@ -2,7 +2,7 @@
 # ============================================================================
 # viewer_host — RETIRED (Chris, 2026-12-02). From 2026-11-19 (#286) this role
 # installed a machine-wide SessionStart hook on the ThinkPad saying "this
-# machine is a viewer, work on xubuntu-ws", delivered as the whole of
+# machine is a viewer, work on xws", delivered as the whole of
 # /etc/claude-code/managed-settings.json. Claude Code keeps its state per
 # machine and per working directory, and durable context belongs in each
 # repo's CLAUDE.md, so a session on any host is fine. The hook is gone.

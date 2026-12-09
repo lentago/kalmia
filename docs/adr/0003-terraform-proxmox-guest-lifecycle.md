@@ -33,7 +33,7 @@ inserted the apply-on-merge infrastructure between phases 1 and 3 so that phase 
 landed on an already-enforced surface.
 
 **Power state asymmetry** (issue #38, PR #39): Terraform manages **shape, not the
-power button** for pet VMs. Workstations (xubuntu-ws 102, fedora-ws 104) and
+power button** for pet VMs. Workstations (xws 102, then named xubuntu-ws; fedora-ws 104) and
 testbeds (xubuntu-test 120, fedora-xfce-test 121) get `lifecycle { ignore_changes
 = [started] }` — operator- and test-driven momentary power state is not desired-
 state enforcement. Service LXCs and HAOS VM 100 keep `started` enforced: a

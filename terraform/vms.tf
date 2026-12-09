@@ -11,18 +11,25 @@
 # parked workstation nor stop a testbed mid-run. HAOS and the service LXCs
 # deliberately keep enforced power: re-starting those is desired state.
 
-# --- xubuntu-ws (102): primary persistent Claude workspace, disk on `local-lvm` ---
+# --- xws (102): primary persistent Claude workspace, disk on `local-lvm` ---
 import {
-  to = proxmox_virtual_environment_vm.xubuntu_ws
+  to = proxmox_virtual_environment_vm.xws
   id = "pve5/102"
 }
 
-resource "proxmox_virtual_environment_vm" "xubuntu_ws" {
+# Renamed from xubuntu_ws with the host (#439): same VM, moved in state, never
+# destroyed and re-created.
+moved {
+  from = proxmox_virtual_environment_vm.xubuntu_ws
+  to   = proxmox_virtual_environment_vm.xws
+}
+
+resource "proxmox_virtual_environment_vm" "xws" {
   node_name           = "pve5"
   vm_id               = 102
-  description         = local.guest_notes["xubuntu_ws"]
-  tags                = local.guest_tags["xubuntu_ws"]
-  name                = "xubuntu-ws"
+  description         = local.guest_notes["xws"]
+  tags                = local.guest_tags["xws"]
+  name                = "xws"
   machine             = local.guest_profiles.workstation.machine
   scsi_hardware       = local.guest_profiles.workstation.scsi_hardware
   on_boot             = true

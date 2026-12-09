@@ -5,7 +5,7 @@ makes every interactive Claude Code session start with Remote Control and
 renames it after where it runs:
 
 ```text
-<host>/<surface> · <title>        cpitzi-ThinkPad/vscode · Fix the RC defaults
+<host>/<surface> · <title>        driver/vscode · Fix the RC defaults
 ```
 
 The Claude Desktop Code view lists the sessions of every client on the machine
@@ -66,6 +66,13 @@ Checked on Claude Code 2.1.339 (2026-12-08):
   is. The host labels are the hook's own, `hostname -s` and `STANDING_HOST`, so
   a name like `feature/auth` still gets the prefix.
 - **A session resumed in another client** gets that client's label.
+- **A renamed host.** `host_renames` in `group_vars/all.yml` maps former
+  hostnames to current ones, and the role writes it to
+  `~/.config/claude-session-title/host-renames.json`. A title under one of this
+  machine's former names moves to the new one: `xubuntu-ws/term · x` becomes
+  `xws/term · x`, and a standing `xubuntu-ws/lentago-director` becomes
+  `xws/lentago-director`. Without the entry it would be prefixed a second time.
+  Drop an entry once no live session carries the old name.
 - Desktop shows a session's custom title for the CLI sessions it lists, so
   the same title appears in Desktop, on claude.ai/code and in `/resume`.
 

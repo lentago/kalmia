@@ -103,7 +103,7 @@ Codification starts with #370 (profiles as `locals`, plan shows no changes).
 | Node | pve3 | pve3 | pve3 (pinned, never migrate) | none |
 | Backup job | haos-4h | haos-4h | haos-4h | none |
 
-### VM 102 xubuntu-ws (workstation)
+### VM 102 xws (workstation)
 
 | Attribute | Live | Terraform | Target | Gap |
 |---|---|---|---|---|
