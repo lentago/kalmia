@@ -1,0 +1,11 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Hourly neptune scrub-state fragment
+
+[Timer]
+OnCalendar={{ neptune_nas_status_on_calendar }}
+RandomizedDelaySec=2m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

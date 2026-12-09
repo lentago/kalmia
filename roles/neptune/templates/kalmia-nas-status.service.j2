@@ -1,0 +1,9 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Write neptune's btrfs scrub state for the backup status file
+Documentation=https://github.com/lentago/kalmia/blob/main/docs/backup-status.md
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/kalmia-nas-status --dest {{ neptune_nas_status_path }} --mount {{ neptune_btrfs_mount }}
+Nice=10

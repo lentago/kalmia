@@ -298,6 +298,10 @@ and install the mount hook that lets the Terraform pipeline attach allowlisted
 bind mounts (#190). Unlike the others it is pushed over SSH, since PVE nodes
 carry no Ansible — see [`docs/pve-host.md`](docs/pve-host.md).
 
+`neptune.yml` + the `neptune` role make the NAS a push target too: an hourly
+scrub-state fragment feeds `status/backups.json`, the backup status file the
+lab status board reads — see [`docs/backup-status.md`](docs/backup-status.md).
+
 The fourth: `pe-publish.yml` + the `pe_publish` role provision LXC 123, the
 self-hosted Actions runner that publishes `cpitzi/professional-endeavors` to
 pub.lan on every merge, the first guest to get its NAS bind mounts from the
