@@ -1,0 +1,66 @@
+---
+# A local XFCE desktop on the node's console, for the Bluetooth keyboard and
+# mouse (bluetooth.yml). Included only on the nodes in pve_host_desktop_nodes.
+# See docs/pve-host.md § Desktop.
+
+# Desktop recommends must never bring a second network stack onto a
+# hypervisor: NetworkManager would fight ifupdown2 for vmbr0 and the Wi-Fi
+# card. Pinned to -1 so apt refuses them even as recommends.
+- name: Keep NetworkManager and friends off the node
+  ansible.builtin.copy:
+    dest: /etc/apt/preferences.d/kalmia-pve-desktop
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      # Managed by kalmia (pve_host desktop.yml). A desktop on a PVE node must
+      # not pull in a second network stack or mDNS responder.
+      Package: network-manager modemmanager connman avahi-daemon
+      Pin: release *
+      Pin-Priority: -1
+
+- name: Install XFCE, LightDM and Chromium
+  ansible.builtin.apt:
+    name: "{{ pve_host_desktop_packages }}"
+    state: present
+
+# Debian's LightDM PAM stack refuses root, so the console gets its own
+# unprivileged login. Its password is set by hand (docs/pve-host.md), never
+# by the role; until then the account is locked.
+- name: Create the desktop login user
+  ansible.builtin.user:
+    name: "{{ pve_host_desktop_user }}"
+    shell: /bin/bash
+    create_home: true
+
+# A desktop session can suspend the machine on idle. A suspended node drops
+# its quorum vote and, on pve, everything it hosts.
+- name: Mask sleep targets
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    masked: true
+  loop:
+    - sleep.target
+    - suspend.target
+    - hibernate.target
+    - hybrid-sleep.target
+    - suspend-then-hibernate.target
+
+- name: Read the default boot target
+  ansible.builtin.command: systemctl get-default
+  register: pve_host_default_target
+  changed_when: false
+  check_mode: false
+
+- name: Boot to the graphical target
+  ansible.builtin.command: systemctl set-default graphical.target
+  when: pve_host_default_target.stdout != 'graphical.target'
+  changed_when: true
+
+- name: Enable and start LightDM
+  ansible.builtin.systemd_service:
+    name: lightdm.service
+    enabled: true
+    state: started
+  # In --check the package was never installed, so systemd can't find it.
+  ignore_errors: "{{ ansible_check_mode }}"

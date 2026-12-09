@@ -96,3 +96,11 @@
       tags: [bluetooth]
   when: inventory_hostname in pve_host_bluetooth_nodes
   tags: [bluetooth]
+
+- name: Install a console desktop
+  ansible.builtin.include_tasks:
+    file: desktop.yml
+    apply:
+      tags: [desktop]
+  when: inventory_hostname in pve_host_desktop_nodes
+  tags: [desktop]
