@@ -417,10 +417,14 @@ the group and the user. It creates `/srv/www/viewport/{panes,focus,state}`
 share. Each unit carries `RequiresMountsFor=/srv/www`, so it orders after the
 share's mount unit, and `ExecStartPre=/usr/bin/mountpoint -q /srv/www`, so it fails
 rather than writing to the container rootfs when the share is missing. A
-failed start is retried by `Restart=always`, and `StartLimitIntervalSec=0`
-keeps a long outage from tripping the start-rate limit (kalmia#424: a unit
-with `ConditionPathIsMountPoint=` is skipped, not failed, and systemd never
-retries a skip, so a NAS blip left the compositor dead for 4 hours). In
+failed start is retried by `Restart=always` every 10 s, and
+`StartLimitIntervalSec=0` removes the start-rate limit, so a unit waits out
+any outage and starts on its own when the mount returns. The trade-off: a
+share that is missing for good (or the hand-attached `mp1` jobs mount for
+`brasenia-fleet`) is a retry loop every 10 s with the unit in `activating
+(auto-restart)`, not a quiet skip, and failed-unit monitoring sees it. The
+check tests only that a mount is present, not that the NAS answers; a hung
+mount passes it. In
 this container the share is an LXC bind mount (`mp0`) present before init
 starts, so the check only ever bites on a mount blip or a misconfigured rebuild; the
 compositor also creates the three directories itself on start. Toggle:
