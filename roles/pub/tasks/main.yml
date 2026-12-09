@@ -265,8 +265,8 @@
   ansible.builtin.debug:
     msg: >-
       {{ pub_viewport_webroot }} is not a mount point, so the viewport
-      directories were not created. The brasenia services skip on their
-      ConditionPathIsMountPoint until the NAS share is mounted.
+      directories were not created. The brasenia services fail their
+      ExecStartPre mountpoint check and retry until the NAS share is mounted.
   when:
     - pub_viewport_enabled
     - pub_viewport_webroot not in (ansible_facts.mounts | map(attribute='mount'))
