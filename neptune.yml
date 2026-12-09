@@ -14,6 +14,9 @@
   gather_facts: false
   become: false
 
+  # Role-level tags are inherited by every task in the role, so the qnetd
+  # tasks carry their own `qnetd` tag instead: `--tags qnetd` then selects
+  # only them.
   roles:
     - role: neptune
-      tags: [neptune, backup_status, qnetd]
+      tags: [neptune, backup_status]
