@@ -88,3 +88,11 @@
 - name: Install the backup status producer
   ansible.builtin.include_tasks: backup_status.yml
   when: inventory_hostname in pve_host_backup_status_nodes
+
+- name: Enable Bluetooth for a local keyboard and mouse
+  ansible.builtin.include_tasks:
+    file: bluetooth.yml
+    apply:
+      tags: [bluetooth]
+  when: inventory_hostname in pve_host_bluetooth_nodes
+  tags: [bluetooth]
