@@ -34,7 +34,7 @@
     create_home: true
 
 # A desktop session can suspend the machine on idle. A suspended node drops
-# its quorum vote and, on pve, everything it hosts.
+# its quorum vote and everything it hosts.
 - name: Mask sleep targets
   ansible.builtin.systemd_service:
     name: "{{ item }}"

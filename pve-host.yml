@@ -4,7 +4,7 @@
 # fstrim) and the CI mount hook (#190). Unlike site.yml this is PUSH, not self-provisioning: PVE nodes
 # carry no Ansible, so run it from a workstation whose key root accepts:
 #
-#   ansible-playbook -i pve,pve2,pve3,pve4,pve5, -u root pve-host.yml
+#   ansible-playbook -i pve3,pve4,pve5, -u root pve-host.yml
 #
 # See docs/pve-host.md.
 # ============================================================================

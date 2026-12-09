@@ -17,16 +17,15 @@ PVE nodes have no Ansible, so the play is pushed from a workstation whose
 SSH key root accepts:
 
 ```bash
-ansible-playbook -i pve,pve2,pve3,pve4,pve5, -u root pve-host.yml --check --diff
-ansible-playbook -i pve,pve2,pve3,pve4,pve5, -u root pve-host.yml
+ansible-playbook -i pve3,pve4,pve5, -u root pve-host.yml --check --diff
+ansible-playbook -i pve3,pve4,pve5, -u root pve-host.yml
 ```
 
 ## Autoextend headroom
 
 Each node's VG has about 16 GiB unallocated. 10% of a 141 GiB pool (14 GiB)
 fits that once; after one extension the VG is spent and the alert is the only
-remaining guard. On pve (337 GiB pool) 10% is 34 GiB, more than the VG holds,
-so autoextend there will fail. That pool is empty today.
+remaining guard.
 
 ## `local` holds no guest disks
 
@@ -98,8 +97,10 @@ private key.
 
 ## Bluetooth
 
-pve and pve2 are NUCs with an Intel Wi-Fi/Bluetooth combo card (7265 and
-8260, both BT 4.2). On the nodes in `pve_host_bluetooth_nodes` the role
+No node currently has it: `pve_host_bluetooth_nodes` is empty because pve
+and pve2, the NUCs with an Intel Wi-Fi/Bluetooth combo card (7265 and 8260,
+both BT 4.2) that carried it, were retired on 2026-12-09. The capability
+stays in the role. On the nodes in `pve_host_bluetooth_nodes` the role
 installs `bluez` and enables `bluetooth.service`, so a Logitech keyboard and
 mouse can pair to the node's console. BlueZ powers the adapter on at boot
 (`AutoEnable` defaults to true) and reconnects trusted devices.
@@ -122,7 +123,11 @@ typed blind on a headless console. Apply only this part with
 
 ## Desktop
 
-The nodes in `pve_host_desktop_nodes` (pve and pve2) boot to an XFCE desktop
+No node currently has it: `pve_host_desktop_nodes` is empty because pve and
+pve2, which carried it, were retired on 2026-12-09. The capability stays in
+the role.
+
+The nodes in `pve_host_desktop_nodes` boot to an XFCE desktop
 on their console through LightDM, for the Bluetooth keyboard and mouse above.
 Chromium reaches the node's own web UI at `https://localhost:8006`. The role:
 

@@ -14,7 +14,7 @@ pve_host_lxc_fstrim_on_calendar: "*-*-* 04:30:00"
 # --- CI mount hook (#190, docs/pve-host.md § Mount hook) ---------------------
 # Nodes that get the hook: only those hosting a hook-mounted guest. Each also
 # needs the NAS share mounted at /mnt/neptune-lentago (docs/pve-host.md). Names are
-# the inventory names the play is pushed with (-i pve,pve2,pve3,pve4,pve5,).
+# the inventory names the play is pushed with (-i pve3,pve4,pve5,).
 pve_host_mount_hook_nodes: [pve3, pve4]
 pve_host_mount_hook_user: kalmia-mounts
 # The only address the key is accepted from: LXC 115 gha-runner, where the
@@ -83,12 +83,14 @@ pve_host_backup_status_on_calendar: hourly
 
 # --- Bluetooth (docs/pve-host.md § Bluetooth) --------------------------------
 # Nodes that run BlueZ so a Logitech keyboard and mouse can pair to the
-# console. Both are NUCs with an Intel combo card (7265 on pve, 8260 on pve2).
-pve_host_bluetooth_nodes: [pve, pve2]
+# console. Empty: the two NUCs that had it (pve, pve2) were retired on
+# 2026-12-09. Add a node name to bring it back.
+pve_host_bluetooth_nodes: []
 
 # --- Console desktop (docs/pve-host.md § Desktop) ----------------------------
 # Nodes with a local XFCE desktop for the Bluetooth keyboard and mouse.
-pve_host_desktop_nodes: [pve, pve2]
+# Empty since pve and pve2 were retired on 2026-12-09.
+pve_host_desktop_nodes: []
 # Unprivileged login for LightDM (it refuses root). Password set by hand.
 pve_host_desktop_user: cpitzi
 pve_host_desktop_packages:

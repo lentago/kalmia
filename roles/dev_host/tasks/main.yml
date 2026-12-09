@@ -261,8 +261,8 @@
   become: true
 
 # --- kubeconfig for the osmunda k3s cluster ---------------------------------
-# Fetched from the k3s server over the same root SSH path as the rest of the
-# cluster work, and only when ~/.kube/config does not exist, so a hand-merged
+# Fetched from the k3s server's node directly as root (the same SSH path as the
+# rest of the cluster work), and only when ~/.kube/config does not exist, so a hand-merged
 # config is never overwritten. Best effort: an unreachable server skips it.
 - name: Check for an existing kubeconfig
   ansible.builtin.stat:
@@ -277,8 +277,10 @@
       - BatchMode=yes
       - -o
       - ConnectTimeout=10
-      - pve
-      - "ssh {{ dev_host_kube_pve_node }} pct exec {{ dev_host_kube_ctid }} -- cat /etc/rancher/k3s/k3s.yaml"
+      - -o
+      - UserKnownHostsFile=~/.ssh/known_hosts ~/.ssh/pve_known_hosts
+      - "root@{{ dev_host_kube_pve_host }}"
+      - "pct exec {{ dev_host_kube_ctid }} -- cat /etc/rancher/k3s/k3s.yaml"
   register: dev_host_k3s_yaml
   changed_when: false
   failed_when: false
