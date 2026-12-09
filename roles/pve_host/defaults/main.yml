@@ -80,3 +80,8 @@ pve_host_backup_status_dest: /mnt/neptune-lentago/web/status/backups.json
 # seen through the share.
 pve_host_backup_status_nas_fragment: /mnt/neptune-lentago/status-src/nas.json
 pve_host_backup_status_on_calendar: hourly
+
+# --- Bluetooth (docs/pve-host.md § Bluetooth) --------------------------------
+# Nodes that run BlueZ so a Logitech keyboard and mouse can pair to the
+# console. Both are NUCs with an Intel combo card (7265 on pve, 8260 on pve2).
+pve_host_bluetooth_nodes: [pve, pve2]

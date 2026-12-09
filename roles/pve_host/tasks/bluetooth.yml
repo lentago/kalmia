@@ -1,0 +1,18 @@
+---
+# Bluetooth for a local Logitech keyboard and mouse at the node's console.
+# Included only on the nodes in pve_host_bluetooth_nodes. Installs the BlueZ
+# daemon; pairing is done once by hand and lives in /var/lib/bluetooth. See
+# docs/pve-host.md § Bluetooth.
+- name: Install BlueZ
+  ansible.builtin.apt:
+    name: bluez
+    state: present
+    install_recommends: false
+
+- name: Enable and start the Bluetooth daemon
+  ansible.builtin.systemd_service:
+    name: bluetooth.service
+    enabled: true
+    state: started
+  # In --check the package was never installed, so systemd can't find it.
+  ignore_errors: "{{ ansible_check_mode }}"

@@ -1,4 +1,4 @@
-# Proxmox VE node substrate — storage safety and the mount hook
+# Proxmox VE node substrate — storage safety, the mount hook and Bluetooth
 
 Every guest disk lives on its node's `local-lvm` thin pool, on a single SSD.
 Guests are provisioned well past pool size on pve4 and pve5 (123% and 157% at
@@ -95,3 +95,27 @@ By hand, as root on the node, before the first guest's apply:
 set the private half as repo secret `PVE_MOUNT_HOOK_SSH_KEY`, put the public
 half in `pve_host_mount_hook_pubkey`, push the play, then shred the local
 private key.
+
+## Bluetooth
+
+pve and pve2 are NUCs with an Intel Wi-Fi/Bluetooth combo card (7265 and
+8260, both BT 4.2). On the nodes in `pve_host_bluetooth_nodes` the role
+installs `bluez` and enables `bluetooth.service`, so a Logitech keyboard and
+mouse can pair to the node's console. BlueZ powers the adapter on at boot
+(`AutoEnable` defaults to true) and reconnects trusted devices.
+
+Pairing is host state, not role state: it is done once per device and kept in
+`/var/lib/bluetooth`. With the device in pairing mode:
+
+```bash
+bluetoothctl --agent NoInputNoOutput
+# then, inside bluetoothctl:
+scan on                 # wait for the device's MAC to appear
+pair <MAC>
+trust <MAC>
+connect <MAC>
+```
+
+`NoInputNoOutput` gives "just works" pairing, so a keyboard needs no passkey
+typed blind on a headless console. Apply only this part with
+`--tags bluetooth`.
