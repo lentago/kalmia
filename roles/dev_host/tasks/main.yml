@@ -66,6 +66,15 @@
     mode: "0600"
   become: false
 
+# The aliases check host keys against this file (UserKnownHostsFile), so it has
+# to exist before anything SSHes to a node. Same pins the CI mount hook uses.
+- name: Install the pinned PVE node host keys
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/terraform/pve-known-hosts"
+    dest: "{{ target_home }}/.ssh/pve_known_hosts"
+    mode: "0644"
+  become: false
+
 # `Include` must precede any Host stanza. Everything else in ~/.ssh/config stays
 # the user's. A hand-made copy of an alias left there is harmless (the managed,
 # identical one wins) and can be deleted by hand.
@@ -286,6 +295,16 @@
   failed_when: false
   no_log: true          # stdout is the cluster-admin client key
   when: not dev_host_kubeconfig.stat.exists
+
+- name: Report a skipped kubeconfig fetch
+  ansible.builtin.debug:
+    msg: >-
+      Skipped the k3s kubeconfig: ssh root@{{ dev_host_kube_pve_host }} failed
+      (rc={{ dev_host_k3s_yaml.rc | default('n/a') }}). Check that the host is reachable
+      and that its key is in ~/.ssh/pve_known_hosts (from terraform/pve-known-hosts).
+  when:
+    - not dev_host_kubeconfig.stat.exists
+    - dev_host_k3s_yaml.rc | default(1) != 0 or 'apiVersion' not in dev_host_k3s_yaml.stdout | default('')
 
 - name: Write ~/.kube/config
   when:
