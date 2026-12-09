@@ -38,6 +38,16 @@ def iso(ts):
     )
 
 
+def task_state(task):
+    """ok, warnings or error. The raw status text can carry error detail."""
+    status = str(task.get("status", ""))
+    if status.startswith("OK"):
+        return "ok"
+    if status.startswith("WARNINGS"):
+        return "warnings"
+    return "error"
+
+
 def pvesh(*args):
     out = subprocess.run(
         ["pvesh", "get", *args, "--output-format", "json"],
@@ -74,7 +84,17 @@ def build(args, now):
     archives = pvesh(
         f"/nodes/{node}/storage/{args.storage}/content", "--content", "backup"
     )
-    tasks = [t for t in pvesh("/cluster/tasks") if t.get("type") == "vzdump"]
+    tasks = []
+    for n in pvesh("/nodes"):
+        try:
+            tasks += pvesh(
+                f"/nodes/{n['node']}/tasks",
+                "--typefilter", "vzdump",
+                "--since", str(now - TASK_WINDOW_S),
+                "--limit", "500",
+            )
+        except (subprocess.SubprocessError, ValueError):
+            continue  # an offline node has no task log to read
     jobs = pvesh("/cluster/backup")
 
     by_vmid = {}
@@ -104,10 +124,8 @@ def build(args, now):
             }
         )
 
-    recent = [t for t in tasks if t.get("endtime") and now - t["endtime"] <= TASK_WINDOW_S]
-    bad = [
-        t for t in recent if not str(t.get("status", "")).startswith(("OK", "WARNINGS"))
-    ]
+    recent = [t for t in tasks if t.get("endtime")]
+    bad = [t for t in recent if task_state(t) == "error"]
     last_task = max(tasks, key=lambda t: t.get("endtime") or 0, default=None)
 
     return {
@@ -120,7 +138,7 @@ def build(args, now):
             "orphan_archives": sum(len(a) for v, a in by_vmid.items() if v not in known),
             "task_failures_7d": len(bad),
             "last_task_end": iso(last_task.get("endtime")) if last_task else None,
-            "last_task_status": last_task.get("status") if last_task else None,
+            "last_task_status": task_state(last_task) if last_task else None,
             "jobs": [
                 {
                     "id": j.get("id"),

@@ -46,8 +46,8 @@ hostnames, addresses or secrets.
 | `…guests[].last_backup`, `age_hours`, `size_bytes` | Newest archive's time, age and size; null when `result` is `none` |
 | `…guests[].count`, `oldest_backup` | Archives held for the guest and the oldest one, to check against the job's `prune_backups` |
 | `vzdump.orphan_archives` | Archives for VMIDs that are no longer guests |
-| `vzdump.task_failures_7d` | vzdump tasks in the last 7 days that ended with something other than OK or WARNINGS |
-| `vzdump.last_task_end`, `last_task_status` | Most recent vzdump task in the cluster task log |
+| `vzdump.task_failures_7d` | vzdump tasks on any node in the last 7 days that ended with something other than OK or WARNINGS |
+| `vzdump.last_task_end`, `last_task_status` | Most recent vzdump task's end time and state (`ok`, `warnings` or `error`; the task's own error text is never published) |
 | `vzdump.jobs[]` | `id`, `enabled`, `schedule`, `prune_backups` for each cluster job |
 | `nas` | neptune's fragment, or `null` when it cannot be read |
 | `nas.generated_at` | When neptune wrote the fragment |
