@@ -106,7 +106,7 @@ If there's no existing config to copy, generate one with `rclone config` /
 `rclone authorize` for a `Google Drive` remote scoped to the
 `Hobbies/Claude-Code/morning-brief` folder, then follow steps 2-3.
 
-## brasenia checkout and daily update (#174)
+## brasenia checkout and 15-minute update (#174)
 
 The role clones the public brasenia repo (credential-free https) to
 `pub_brasenia_checkout` (`/srv/brasenia`); the brasenia viewport services
@@ -116,14 +116,14 @@ The role clones the public brasenia repo (credential-free https) to
   checkout and, when that moves `HEAD`, runs `systemctl try-restart` of the
   four brasenia services. It is credential-free and best-effort: if GitHub is
   unreachable it logs and stays on the current commit.
-- `brasenia-update.service` (oneshot) and its `.timer` run it daily
-  (`pub_brasenia_update_oncalendar`, 06:00 Eastern), so a merge to brasenia
-  `main` is running on pub within a day. To deploy at once:
+- `brasenia-update.service` (oneshot) and its `.timer` run it every 15
+  minutes (`pub_brasenia_update_oncalendar`, `*:0/15`), so a merge to brasenia
+  `main` is running on pub within about 15 minutes. To deploy at once:
   `systemctl start brasenia-update`.
 
 **Retired: Cast receiver publishing (#99).** pub used to publish brasenia's
 Cast custom web receiver to `http://pub.lan/cast/` with `publish-cast-receiver`,
-which also carried the daily pull above. The Cast client was retired on
+which also carried the pull above. The Cast client was retired on
 2026-10-28 ([brasenia
 ADR-0010](https://github.com/lentago/brasenia/blob/main/docs/adr/0010-roku-is-the-client-platform.md)).
 The role now removes the publisher's units, script and env file and the
@@ -235,7 +235,7 @@ is why they run here and not on LXC 118 (no NAS mount, by design).
   WorkingDirectory `/srv/brasenia/producers/family-brief`). An older brief
   removes the pane; an unreachable document leaves it to its 30-minute TTL.
   The unit needs brasenia#48 on `main`: until then the module is missing and
-  the unit restarts every 10 s, then comes up on its own once the daily pull
+  the unit restarts every 10 s, then comes up on its own once the next pull
   brings the producer in.
 - `brasenia-home.service` (#180, brasenia#86) reads Home Assistant's REST API
   (`pub_viewport_home_ha_url`, default `http://homeassistant.lan:8123`) every
@@ -423,8 +423,8 @@ compositor also creates the three directories itself on start. Toggle:
 `pub_viewport_enabled`.
 
 **How new code goes live.** `brasenia-update` (above) pulls `/srv/brasenia`
-daily and restarts the brasenia services when the pull moves `HEAD`, so
-a merge to brasenia `main` is running on pub within a day;
+every 15 minutes and restarts the brasenia services when the pull moves `HEAD`, so
+a merge to brasenia `main` is running on pub within about 15 minutes;
 `systemctl start brasenia-update` deploys at once. Re-running the play also
 restarts the services if the checkout or a unit file changed.
 
