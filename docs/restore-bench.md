@@ -2,10 +2,11 @@
 
 The restore bench ([#449](https://github.com/lentago/kalmia/issues/449)) is
 the Intel NUC at `192.168.139.8`, formerly the cluster node `pve`, which left
-`homelab-cluster` on 2026-12-09 (#445). Every night it restores one guest from
-the backups on neptune onto a bridge with no uplink, boots it, checks that it is
-healthy, times each step, publishes a receipt and destroys the copy. Until it
-ran, no receipt in the fleet recorded a restore of the estate's own backups.
+`homelab-cluster` on 2026-12-09 (#445). Once its playbook lands, it will
+restore one guest a night from the backups on neptune onto a bridge with no
+uplink, boot it, check that it is healthy, time each step, publish a receipt
+and destroy the copy. No receipt in the fleet yet records a restore of the
+estate's own backups.
 
 | | |
 |---|---|
@@ -32,8 +33,9 @@ measured times are the estate's real restore path. A thin pool the drill fills
 cannot reach the OS's volume group.
 
 **Network.** The management address is on the NIC itself (`lan0`, pinned to
-its MAC). The host's only bridge is `vmbr0`, with no ports and no address, so
-no bridge on the bench reaches the LAN. Restored guest configs already say
+its MAC). The host's only bridge is `vmbr0`, with no ports and no address
+(IPv6 is off on it, so not even link-local), so no bridge on the bench reaches
+the LAN and a restored guest cannot reach the host. Restored guest configs already say
 `bridge=vmbr0` and so land on the isolated bridge. The installer always
 bridges the NIC, so `first-boot.sh` rewrites `/etc/network/interfaces` on
 first boot, before networking starts. The layout never changes over SSH.
@@ -102,8 +104,9 @@ installer; the playbook wipes it later.
    ssh root@192.168.139.8 'hostname -f; ip -br addr; bridge link'
    ```
 
-   Expect `restore-bench.lan`, the address on `lan0`, and **no lines** from
-   `bridge link`: no interface is a member of any bridge.
+   Expect `restore-bench.lan`, the address on `lan0`, `vmbr0` with no
+   address at all, and **no lines** from `bridge link`: no interface is a
+   member of any bridge.
 
 If the network check fails, the first-boot hook didn't apply. Its log is in
 `journalctl -b -u 'proxmox-first-boot*'`. The box stays reachable on the

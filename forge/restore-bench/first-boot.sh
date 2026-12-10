@@ -4,8 +4,9 @@
 #
 # The installer bridges the NIC into vmbr0 and puts the management address on
 # the bridge. This moves the address onto the NIC itself (lan0, pinned by MAC in
-# answer.toml) and leaves vmbr0 with no ports and no address. Restored guests
-# attach to vmbr0, so no bridge on this host has a path to the LAN.
+# answer.toml) and leaves vmbr0 with no ports and no address, IPv6 link-local
+# included, so a restored guest can reach neither the LAN nor the host. Restored
+# guests attach to vmbr0, so no bridge on this host has a path to the LAN.
 #
 # On anything unexpected it changes nothing and exits non-zero: the box stays
 # reachable on the installer's layout, and the drill refuses to run while any
@@ -32,9 +33,10 @@ fi
 cp -a "$f" "$f.installer"
 tmp=$(mktemp "$f.XXXXXX")
 cat >"$tmp" <<EOF
-# Managed by kalmia (roles/restore_bench). The restore bench (kalmia#449): the
-# management address sits on the NIC itself, and vmbr0, where restored guests
-# attach, has no ports and no address. No bridge on this host reaches the LAN.
+# Managed by kalmia (kalmia#449): written on first boot by
+# forge/restore-bench/first-boot.sh. The restore bench's management address
+# sits on the NIC itself, and vmbr0, where restored guests attach, has no
+# ports and no address. No bridge on this host reaches the LAN.
 
 auto lo
 iface lo inet loopback
@@ -49,6 +51,7 @@ iface vmbr0 inet manual
 	bridge-ports none
 	bridge-stp off
 	bridge-fd 0
+	post-up echo 1 > /proc/sys/net/ipv6/conf/vmbr0/disable_ipv6
 EOF
 chmod 644 "$tmp"
 mv "$tmp" "$f"
