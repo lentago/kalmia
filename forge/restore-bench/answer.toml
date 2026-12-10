@@ -3,9 +3,10 @@
 # a bridge with no uplink. build-iso.sh embeds this file in the installer ISO;
 # see docs/restore-bench.md. Format: https://pve.proxmox.com/wiki/Automated_Installation
 #
-# No secret lives here. build-iso.sh replaces @ROOT_PASSWORD_HASHED@ with the
-# hash of a random password that it generates and then discards, so nobody knows
-# the root password. The box is reached with the SSH keys below.
+# No secret lives here. At build time container-build.sh (run by build-iso.sh)
+# replaces @ROOT_PASSWORD_HASHED@ with the hash of a random password that it
+# generates and then discards, so nobody knows the root password. The box is
+# reached with the SSH keys below.
 
 [global]
 keyboard = "en-us"
@@ -44,7 +45,9 @@ lvm.maxroot = 96
 lvm.maxvz = 0
 
 [first-boot]
-# Rewrites /etc/network/interfaces before networking starts, so no bridge on
-# the host ever has an uplink.
+# Rewrites /etc/network/interfaces before networking starts, so that no bridge
+# on the host has an uplink. If it cannot (an unexpected installer layout), the
+# installer's LAN-bridged vmbr0 stays, and the drill refuses to run until the
+# restore_bench playbook has written the layout itself.
 source = "from-iso"
 ordering = "before-network"

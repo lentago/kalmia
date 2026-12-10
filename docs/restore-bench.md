@@ -35,7 +35,9 @@ cannot reach the OS's volume group.
 **Network.** The management address is on the NIC itself (`lan0`, pinned to
 its MAC). The host's only bridge is `vmbr0`, with no ports and no address
 (IPv6 is off on it, so not even link-local), so no bridge on the bench reaches
-the LAN and a restored guest cannot reach the host. Restored guest configs already say
+the LAN and a restored guest cannot reach the host. The health probes need no
+network: a VM is probed through its QEMU guest agent (a virtio serial channel)
+and a container through `pct exec`. Restored guest configs already say
 `bridge=vmbr0` and so land on the isolated bridge. The installer always
 bridges the NIC, so `first-boot.sh` rewrites `/etc/network/interfaces` on
 first boot, before networking starts. The layout never changes over SSH.
@@ -109,9 +111,11 @@ installer; the playbook wipes it later.
    member of any bridge.
 
 If the network check fails, the first-boot hook didn't apply. Its log is in
-`journalctl -b -u 'proxmox-first-boot*'`. The box stays reachable on the
-installer's layout. The drill refuses to run while any bridge has a physical
-member.
+`journalctl -b -u 'proxmox-first-boot*'`. The box is then on the installer's
+layout: `vmbr0` is bridged to the LAN and carries the management address, so
+the isolation above does **not** hold yet. Nothing is restored in that state:
+the drill refuses to run while any bridge has a physical member, and the
+restore_bench playbook writes the bench layout itself when it runs.
 
 If the install itself fails, the installer drops to a shell
 (`reboot-on-error = false`). Its logs are `/tmp/auto_installer.log` and
