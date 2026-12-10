@@ -1,0 +1,22 @@
+---
+# ============================================================================
+# The restore bench (#449): the NUC at 192.168.139.8, installed from
+# forge/restore-bench/ and configured here. PUSH, like pve-host.yml: the bench
+# carries no Ansible. From a workstation whose key root accepts on the bench
+# and on pve4 (the NUT credential is read from there):
+#
+#   ansible-playbook -i 192.168.139.8, -u root restore-bench.yml --check --diff
+#   ansible-playbook -i 192.168.139.8, -u root restore-bench.yml
+#
+# The first run on a freshly installed bench also needs
+# -e restore_bench_init_drill_disk=true to wipe the M.2 SSD. See
+# docs/restore-bench.md.
+# ============================================================================
+- name: Configure the restore bench
+  hosts: all
+  gather_facts: false
+  become: false
+
+  roles:
+    - role: restore_bench
+      tags: [restore_bench]

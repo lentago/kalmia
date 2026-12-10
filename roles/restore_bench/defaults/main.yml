@@ -1,0 +1,82 @@
+---
+# The restore bench (#449, docs/restore-bench.md): the NUC at 192.168.139.8,
+# installed from forge/restore-bench/ and configured by restore-bench.yml.
+
+# --- Network ------------------------------------------------------------------
+# Must match what forge/restore-bench/first-boot.sh writes on first boot, so
+# the first run of the play changes nothing on a freshly installed box.
+restore_bench_address: 192.168.139.8/24
+restore_bench_gateway: 192.168.139.1
+restore_bench_nic: lan0
+# The isolated bridge: no ports, no address. Restored guests attach here only.
+restore_bench_bridge: vmbr0
+
+# --- The drill pool -----------------------------------------------------------
+# The M.2 SSD, by id. The installer leaves it alone (answer.toml selects the
+# 2.5-inch SSD by serial); this role makes it one whole-disk LVM-thin pool.
+restore_bench_drill_disk: /dev/disk/by-id/ata-Samsung_SSD_850_EVO_M.2_500GB_S24CNXAG707231B
+restore_bench_drill_vg: drill
+restore_bench_drill_pool: data
+restore_bench_drill_size: 95%VG
+restore_bench_storage: drill
+# The disk carries an old install's partitions after the reinstall. The play
+# refuses to wipe a disk that holds anything but the drill volume group unless
+# this is set, once, on the command line: -e restore_bench_init_drill_disk=true
+restore_bench_init_drill_disk: false
+
+# --- neptune (NFSv3; the exports are open to the LAN with all_squash, so no
+# credential is involved). Only the dump directory is read; the two others are
+# the narrow places the receipt is written. -----------------------------------
+restore_bench_nas: 192.168.139.6
+restore_bench_mounts:
+  - name: dump
+    export: /volume1/PROXMOX/dump
+    mode: ro
+  - name: status
+    export: /volume1/lentago/status-src
+    mode: rw
+  - name: viewport
+    export: /volume1/lentago/web/viewport
+    mode: rw
+restore_bench_mount_root: /mnt/neptune
+# systemd names a mount unit after its path: /mnt/neptune/dump -> mnt-neptune-dump.mount
+restore_bench_mount_unit_prefix: "{{ restore_bench_mount_root | regex_replace('^/', '') | replace('/', '-') }}-"
+restore_bench_mount_options: "vers=3,soft,timeo=150,retrans=3,noatime"
+
+# --- The drill ----------------------------------------------------------------
+# 05:15 daily: after the 04:00 HAOS dump and the Sunday 03:00 weekly job,
+# before the 08:00 HAOS dump, away from the 02:00 workstation job. The drill
+# also waits up to busy_wait_s while a vzdump is still writing. A missed night
+# shows as a stale fragment; it is not caught up mid-day.
+restore_bench_on_calendar: "*-*-* 05:15:00"
+restore_bench_inventory_url: http://pub.lan/status/backups.json
+# The LAN Alloy receiver on LXC 105 (drosera alloy/config.alloy,
+# loki.source.api); it keeps the labels a pusher sends.
+restore_bench_loki_url: http://192.168.139.20:3100/loki/api/v1/push
+restore_bench_memory_cap_mib: 12288
+restore_bench_cores_cap: 4
+restore_bench_busy_wait_s: 2700
+restore_bench_restore_timeout_s: 7200
+restore_bench_boot_timeout_s: 900
+# Guest classes for the receipt. Unlisted guests are `vm` or `lxc` by type.
+restore_bench_classes:
+  "100": haos
+restore_bench_fragment: restore-bench.json
+
+# --- The wall display (brasenia's viewport bus) -------------------------------
+# pane, from brasenia at a pinned commit (bin/pane, ADR-0022's atomic claim).
+restore_bench_pane_commit: 7a5bf6e1004edd963086185a39fb619d4e0ca0f0
+restore_bench_pane_sha256: 75159cac491fa5d850ff17087d9af28c3f53ad84db7b2940b6f6b1cee386a07e
+restore_bench_pane_id: restore-bench
+restore_bench_pane_author: root@restore-bench
+restore_bench_pane_ttl_min: 720
+
+# --- UPS ----------------------------------------------------------------------
+# A NUT secondary of neptune's UPS, as pve was. The MONITOR line, which holds
+# the upsmon credential, is copied at apply time from a node that monitors the
+# same UPS with the same user, so it is never in the repo or a workstation file.
+restore_bench_nut_peer: 192.168.139.210
+# The UPS as neptune's upsd names it (`upsc -l 192.168.139.6`). UGOS renamed it
+# from cyberpower to ups0 on 2026-11-29; the peer's line may still carry the
+# old name, so only its credential fields are taken from it.
+restore_bench_ups: ups0@192.168.139.6

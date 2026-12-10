@@ -1,0 +1,837 @@
+#!/usr/bin/python3
+"""restore-bench-drill: restore one backed-up guest onto an isolated bridge, boot it, time it.
+
+Runs nightly on the restore bench (kalmia#449) from restore-bench-drill.timer.
+One run drills one guest:
+
+  preflight  the host is standalone, no bridge reaches the LAN, forwarding is
+             off, the dump share is mounted read-only, and no guest is left over
+  pick       the covered guest (status/backups.json) drilled least recently
+  restore    its newest complete vzdump archive onto the drill thin pool
+  sanitise   strip passthrough and bind mounts, point every NIC at the isolated
+             bridge, cap memory and vCPUs; read the config back and check it
+  boot       start it and probe it (guest agent for VMs, systemd for LXCs)
+  destroy    stop and purge it
+  receipt    the status fragment the backups.json producer folds in, one log
+             line to Loki, the monthly summary, and a wall pane on failure
+
+The receipt carries statuses, timestamps, counts and timings only: vmid and a
+guest class, never a guest name, hostname or address. Command errors go to the
+journal and to the bench's own run log, not to anything published.
+
+Settings: /etc/restore-bench/config.json (roles/restore_bench). Stdlib only.
+Managed by kalmia (roles/restore_bench/files/restore-bench-drill, #449).
+"""
+
+import argparse
+import datetime
+import fcntl
+import html
+import json
+import os
+import re
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+
+CONFIG = "/etc/restore-bench/config.json"
+STATE_DIR = "/var/lib/restore-bench"
+LOCK = "/run/restore-bench-drill.lock"
+SCHEMA = 1
+
+ARCHIVE_RE = re.compile(
+    r"^vzdump-(qemu|lxc)-(\d+)-(\d{4})_(\d\d)_(\d\d)-(\d\d)_(\d\d)_(\d\d)"
+    r"\.(vma|tar)(\.zst|\.gz|\.lzo)?$"
+)
+# Bridge members a guest creates. Anything else on a bridge (a NIC, a bond, a
+# VLAN device) could carry traffic off the host.
+GUEST_PORT_PREFIXES = ("tap", "veth", "fwpr", "fwln")
+
+# Config keys removed before first boot. qemu: host devices and anything that
+# reaches past the guest's own disks; a serial port is kept only as a socket.
+# lxc: host devices and every raw lxc.* key (cgroup device rules, mount
+# entries, idmaps); bind mounts are handled separately because volume mount
+# points are the guest's own data.
+QEMU_DROP = re.compile(
+    r"^(usb\d+|hostpci\d+|parallel\d+|virtiofs\d+|numa\d+"
+    r"|hookscript|args|affinity|onboot|startup|vcpus|balloon|protection)$"
+)
+LXC_DROP = re.compile(r"^(dev\d+|hookscript|onboot|startup|protection|lxc\..+)$")
+SERIAL_KEY = re.compile(r"^serial\d+$")
+# How qm guest exec reports a guest whose agent refuses guest-exec by policy.
+GUEST_EXEC_REFUSED = re.compile(r"has been disabled|not allowed|permission denied|access denied", re.I)
+NET_KEY = re.compile(r"^net\d+$")
+MP_KEY = re.compile(r"^mp\d+$")
+NET_DROP = ("tag", "trunks", "firewall")
+
+
+def log(msg):
+    print(msg, flush=True)
+
+
+def iso(ts):
+    if ts is None:
+        return None
+    return datetime.datetime.fromtimestamp(int(ts), datetime.timezone.utc).strftime(
+        "%Y-%m-%dT%H:%M:%SZ"
+    )
+
+
+def minutes(seconds):
+    return None if seconds is None else round(seconds / 60, 1)
+
+
+class DrillFailed(Exception):
+    """A drill stage failed. `detail` stays on the bench (journal, run log)."""
+
+    def __init__(self, stage, detail):
+        super().__init__(f"{stage}: {detail}")
+        self.stage = stage
+        self.detail = detail
+
+
+def run(cmd, timeout=600, check=True):
+    log("+ " + " ".join(cmd))
+    p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+    if p.stdout.strip():
+        log(p.stdout.rstrip()[-4000:])
+    if p.stderr.strip():
+        log(p.stderr.rstrip()[-4000:])
+    if check and p.returncode != 0:
+        raise subprocess.CalledProcessError(p.returncode, cmd, p.stdout, p.stderr)
+    return p
+
+
+# --- pure helpers (tests/restore-bench-drill.py) ----------------------------
+
+
+def check_isolation(sysfs, forwarding, bridge_addrs):
+    """Problems that make a drill unsafe. `forwarding` maps sysctl name to value;
+    `bridge_addrs` maps bridge name to its list of addresses."""
+    problems = []
+    for dev in sorted(os.listdir(sysfs)):
+        brif = os.path.join(sysfs, dev, "brif")
+        if not os.path.isdir(brif):
+            continue
+        for member in sorted(os.listdir(brif)):
+            if not member.startswith(GUEST_PORT_PREFIXES):
+                problems.append(f"bridge {dev} has member {member}")
+            elif os.path.exists(os.path.join(sysfs, member, "device")):
+                problems.append(f"bridge {dev} member {member} is a hardware device")
+    for name, value in sorted(forwarding.items()):
+        if str(value).strip() != "0":
+            problems.append(f"{name} is {str(value).strip()}, not 0")
+    for br, addrs in sorted(bridge_addrs.items()):
+        if addrs:
+            problems.append(f"bridge {br} has address(es) {', '.join(addrs)}")
+    return problems
+
+
+def parse_conf(text):
+    """The main section of a PVE guest config as an ordered list of (key, value)
+    pairs. Lines before the first '[section]' only; comments are dropped."""
+    pairs = []
+    for line in text.splitlines():
+        if line.startswith("["):
+            break
+        if not line.strip() or line.startswith("#"):
+            continue
+        key, sep, value = line.partition(":")
+        if sep:
+            pairs.append((key.strip(), value.strip()))
+    return pairs
+
+
+def split_opts(value):
+    out = []
+    for part in value.split(","):
+        k, sep, v = part.partition("=")
+        out.append((k, v if sep else None))
+    return out
+
+
+def join_opts(opts):
+    return ",".join(k if v is None else f"{k}={v}" for k, v in opts)
+
+
+def is_bind_mp(value):
+    return split_opts(value)[0][0].startswith("/")
+
+
+def host_serial(kind, key, value):
+    """A qemu serial port wired to a host device rather than a socket."""
+    return kind == "qemu" and bool(SERIAL_KEY.match(key)) and value.strip() != "socket"
+
+
+def sanitise(kind, text, bridge, mem_cap, cores_cap):
+    """Rewrite a restored config so it is safe to boot on the bench. Returns the
+    new file text (main section only: [PENDING] and snapshot sections go, since a
+    pending change would apply at start) and the list of changes made."""
+    pairs = parse_conf(text)
+    out, changes = [], []
+    drop = QEMU_DROP if kind == "qemu" else LXC_DROP
+    for key, value in pairs:
+        if drop.match(key):
+            changes.append(f"removed {key}")
+            continue
+        if kind == "lxc" and MP_KEY.match(key) and is_bind_mp(value):
+            changes.append(f"removed bind mount {key}")
+            continue
+        if host_serial(kind, key, value):
+            changes.append(f"removed host serial {key}")
+            continue
+        if NET_KEY.match(key):
+            opts = [(k, v) for k, v in split_opts(value) if k not in NET_DROP]
+            if any(k == "bridge" for k, _ in opts):
+                opts = [(k, bridge if k == "bridge" else v) for k, v in opts]
+            else:
+                opts.append(("bridge", bridge))
+            new = join_opts(opts)
+            if new != value:
+                changes.append(f"{key} on {bridge}")
+            value = new
+        elif key == "memory" and value.isdigit() and int(value) > mem_cap:
+            changes.append(f"memory {value} -> {mem_cap}")
+            value = str(mem_cap)
+        out.append((key, value))
+
+    if kind == "qemu":
+        cfg = dict(out)
+        cores = int(cfg.get("cores", "1") or 1)
+        sockets = int(cfg.get("sockets", "1") or 1)
+        want = min(cores * sockets, cores_cap)
+        if (cores, sockets) != (want, 1):
+            changes.append(f"vcpus {cores}x{sockets} -> {want}x1")
+        out = [(k, v) for k, v in out if k not in ("cores", "sockets")]
+        out += [("cores", str(want)), ("sockets", "1"), ("balloon", "0")]
+    else:
+        out = [
+            (k, str(min(int(v), cores_cap)) if k == "cores" and v.isdigit() else v)
+            for k, v in out
+        ]
+    out.append(("onboot", "0"))
+    return "".join(f"{k}: {v}\n" for k, v in out), changes
+
+
+def check_config(kind, pairs, bridge, mem_cap, cores_cap):
+    """Everything sanitise must have achieved, checked again on the config PVE
+    reads back. An empty list means the guest may start."""
+    problems = []
+    drop = QEMU_DROP if kind == "qemu" else LXC_DROP
+    cfg = dict(pairs)
+    for key, value in pairs:
+        if drop.match(key) and not (key == "onboot" and value == "0") and not (
+            key == "balloon" and value == "0"
+        ):
+            problems.append(f"{key} present")
+        if kind == "lxc" and MP_KEY.match(key) and is_bind_mp(value):
+            problems.append(f"bind mount {key} present")
+        if host_serial(kind, key, value):
+            problems.append(f"host serial {key} present")
+        if NET_KEY.match(key):
+            opts = dict(split_opts(value))
+            if opts.get("bridge") != bridge:
+                problems.append(f"{key} bridge is {opts.get('bridge')}")
+            for k in NET_DROP:
+                if k in opts:
+                    problems.append(f"{key} has {k}")
+    if cfg.get("onboot", "0") != "0":
+        problems.append("onboot is set")
+    mem = cfg.get("memory", "0")
+    if mem.isdigit() and int(mem) > mem_cap:
+        problems.append(f"memory {mem} over {mem_cap}")
+    cores = int(cfg.get("cores", "1") or 1)
+    sockets = int(cfg.get("sockets", "1") or 1) if kind == "qemu" else 1
+    if cores * sockets > cores_cap:
+        problems.append(f"{cores * sockets} vCPUs over {cores_cap}")
+    return problems
+
+
+def archive_time(m):
+    """vzdump names an archive by the node's local start time."""
+    y, mo, d, hh, mi, ss = (int(x) for x in m.group(3, 4, 5, 6, 7, 8))
+    return time.mktime((y, mo, d, hh, mi, ss, 0, 0, -1))
+
+
+def newest_archive(names, vmid, kind):
+    """(start time, name) of the newest complete archive for the guest, or None.
+    Files still being written end in .dat or .tmp and never match."""
+    best = None
+    for name in names:
+        m = ARCHIVE_RE.match(name)
+        if not m or m.group(1) != kind or int(m.group(2)) != vmid:
+            continue
+        ts = archive_time(m)
+        if best is None or ts > best[0]:
+            best = (ts, name)
+    return best
+
+
+def busy(names):
+    return [n for n in names if n.endswith((".dat", ".tmp"))]
+
+
+def next_guest(covered, state):
+    """The covered guest to drill: not yet drilled this cycle, least recently
+    drilled first, then lowest vmid. `covered` is a list of (vmid, type)."""
+    done = set(state.get("cycle_done", []))
+    todo = [g for g in covered if g[0] not in done] or covered
+
+    def key(g):
+        return (state.get("guests", {}).get(str(g[0]), {}).get("last_drill_ts", 0), g[0])
+
+    return min(todo, key=key)
+
+
+def advance_cycle(state, covered, vmid, now):
+    """Record that `vmid` was drilled; close the cycle when every covered guest
+    has been."""
+    done = set(state.get("cycle_done", []))
+    done.add(vmid)
+    state.setdefault("cycle", 1)
+    state.setdefault("cycle_started", now)
+    if {g[0] for g in covered} <= done:
+        state["last_cycle_completed"] = now
+        state["cycle"] += 1
+        state["cycle_started"] = now
+        done = set()
+    state["cycle_done"] = sorted(done)
+
+
+def guest_class(vmid, kind, classes):
+    return classes.get(str(vmid), "vm" if kind == "qemu" else "lxc")
+
+
+# --- the bench --------------------------------------------------------------
+
+
+def load_json(path, default):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return default
+
+
+def write_json(path, doc):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(doc, f, indent=2, sort_keys=True)
+        f.write("\n")
+        f.flush()
+        os.fsync(f.fileno())
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, path)
+
+
+def read_sysctl(name):
+    try:
+        with open("/proc/sys/" + name.replace(".", "/"), encoding="ascii") as f:
+            return f.read().strip()
+    except OSError:
+        return "missing"
+
+
+def bridge_addresses():
+    out = json.loads(run(["ip", "-j", "addr", "show"], timeout=30).stdout or "[]")
+    addrs = {}
+    for link in out:
+        name = link.get("ifname", "")
+        if not os.path.isdir(f"/sys/class/net/{name}/bridge"):
+            continue
+        addrs[name] = [f"{a['local']}/{a['prefixlen']}" for a in link.get("addr_info", [])]
+    return addrs
+
+
+def pvesh(*args):
+    out = run(["pvesh", "get", *args, "--output-format", "json"], timeout=120).stdout
+    return json.loads(out)
+
+
+def bench_guests():
+    return [
+        (int(g["vmid"]), g["type"])
+        for g in pvesh("/cluster/resources", "--type", "vm")
+        if not g.get("template")
+    ]
+
+
+def pve_version():
+    out = run(["pveversion"], timeout=30, check=False).stdout
+    m = re.search(r"pve-manager/([0-9.]+)", out)
+    return m.group(1) if m else None
+
+
+def destroy(vmid, kind):
+    tool = "qm" if kind == "qemu" else "pct"
+    run([tool, "stop", str(vmid), "--skiplock", "1"], timeout=300, check=False)
+    # A guest restored but never sanitised (a failed run) still carries the
+    # source's protection flag (VM 100 has it, kalmia#388), which blocks destroy.
+    run([tool, "set", str(vmid), "--protection", "0"], timeout=120, check=False)
+    if kind == "qemu":
+        run(["qm", "destroy", str(vmid), "--purge", "1",
+             "--destroy-unreferenced-disks", "1", "--skiplock", "1"], timeout=900)
+    else:
+        run(["pct", "destroy", str(vmid), "--purge", "1", "--force", "1"], timeout=900)
+
+
+def ensure_mounts(cfg):
+    for unit in cfg["mount_units"]:
+        run(["systemctl", "start", unit], timeout=120, check=False)
+    with open("/proc/mounts", encoding="utf-8") as f:
+        mounts = {fields[1]: fields[3].split(",") for fields in (line.split() for line in f)}
+    problems = []
+    for path, mode in ((cfg["dump_dir"], "ro"), (cfg["status_dir"], "rw"), (cfg["viewport_dir"], "rw")):
+        opts = mounts.get(path)
+        if opts is None:
+            problems.append(f"{path} is not mounted")
+        elif mode not in opts:
+            problems.append(f"{path} is not mounted {mode}")
+    return problems
+
+
+def preflight(cfg, record):
+    if os.path.exists("/etc/pve/corosync.conf"):
+        raise DrillFailed("preflight", "this host is in a cluster; the drill runs only on a standalone bench")
+    forwarding = {k: read_sysctl(k) for k in ("net.ipv4.ip_forward", "net.ipv6.conf.all.forwarding")}
+    problems = check_isolation("/sys/class/net", forwarding, bridge_addresses())
+    if not os.path.isdir(f"/sys/class/net/{cfg['bridge']}/bridge"):
+        problems.append(f"isolated bridge {cfg['bridge']} does not exist")
+    problems += ensure_mounts(cfg)
+    if problems:
+        raise DrillFailed("preflight", "; ".join(problems))
+    for vmid, kind in bench_guests():
+        record["notes"].append(f"destroyed a leftover {kind} {vmid}")
+        destroy(vmid, kind)
+    deadline = time.time() + cfg["busy_wait_s"]
+    while True:
+        writing = busy(os.listdir(cfg["dump_dir"]))
+        if not writing:
+            break
+        if time.time() > deadline:
+            record["notes"].append("a vzdump was still writing; drilled anyway")
+            break
+        log(f"waiting: vzdump is writing {', '.join(writing)}")
+        time.sleep(60)
+
+
+def covered_guests(cfg, state):
+    try:
+        with urllib.request.urlopen(cfg["inventory_url"], timeout=30) as r:
+            doc = json.load(r)
+        covered = sorted(
+            (int(g["vmid"]), g["type"])
+            for g in doc["vzdump"]["guests"]
+            if g.get("covered") and g.get("result") == "ok"
+        )
+        if covered:
+            state["covered_cache"] = covered
+            return covered
+    except (OSError, ValueError, KeyError) as exc:
+        log(f"inventory: {exc}; using the cached list")
+    cached = [tuple(g) for g in state.get("covered_cache", [])]
+    if not cached:
+        raise DrillFailed("inventory", f"no covered guests from {cfg['inventory_url']} and no cache")
+    return cached
+
+
+def restore(cfg, vmid, kind, path):
+    if kind == "qemu":
+        cmd = ["qmrestore", path, str(vmid), "--storage", cfg["storage"], "--unique", "1"]
+    else:
+        cmd = ["pct", "restore", str(vmid), path, "--storage", cfg["storage"], "--unique", "1"]
+    run(cmd, timeout=cfg["restore_timeout_s"])
+
+
+def conf_path(vmid, kind):
+    node = socket.gethostname().split(".")[0]
+    sub = "qemu-server" if kind == "qemu" else "lxc"
+    return f"/etc/pve/nodes/{node}/{sub}/{vmid}.conf"
+
+
+def read_back(vmid, kind):
+    tool = "qm" if kind == "qemu" else "pct"
+    return parse_conf(run([tool, "config", str(vmid)], timeout=60).stdout)
+
+
+def sanitise_guest(cfg, vmid, kind):
+    path = conf_path(vmid, kind)
+    with open(path, encoding="utf-8") as f:
+        text = f.read()
+    new, changes = sanitise(kind, text, cfg["bridge"], cfg["memory_cap_mib"], cfg["cores_cap"])
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(new)
+    log("sanitised: " + ("; ".join(changes) or "nothing to change"))
+    problems = check_config(kind, read_back(vmid, kind), cfg["bridge"], cfg["memory_cap_mib"], cfg["cores_cap"])
+    if problems:
+        raise DrillFailed("sanitise", "; ".join(problems))
+
+
+def probe_state(out):
+    state = (out or "").strip().splitlines()[-1:] or [""]
+    return state[0].strip()
+
+
+def boot(cfg, vmid, kind, cls):
+    """Start the guest and wait until it is healthy. Returns the boot state."""
+    deadline = time.time() + cfg["boot_timeout_s"]
+    tool = "qm" if kind == "qemu" else "pct"
+    try:
+        run([tool, "start", str(vmid)], timeout=300)
+    except subprocess.SubprocessError as exc:
+        raise DrillFailed("start", str(exc)) from exc
+
+    if kind == "lxc":
+        last = ""
+        while time.time() < deadline:
+            left = max(10, int(deadline - time.time()))
+            try:
+                p = run(["pct", "exec", str(vmid), "--", "systemctl", "is-system-running", "--wait"],
+                        timeout=left, check=False)
+            except subprocess.TimeoutExpired:
+                break
+            last = probe_state(p.stdout)
+            if last in ("running", "degraded"):
+                return last
+            if last in ("maintenance", "stopping", "offline"):
+                break
+            time.sleep(5)
+        raise DrillFailed("probe", f"systemd state {last or 'unknown'}")
+
+    while time.time() < deadline:
+        if run(["qm", "guest", "cmd", str(vmid), "ping"], timeout=60, check=False).returncode == 0:
+            break
+        time.sleep(5)
+    else:
+        raise DrillFailed("probe", "the guest agent never answered")
+    if cls == "haos":
+        run(["qm", "guest", "cmd", str(vmid), "get-osinfo"], timeout=60, check=False)
+        return "agent"
+    left = max(30, int(deadline - time.time()))
+    p = run(["qm", "guest", "exec", str(vmid), "--timeout", str(left), "--",
+             "systemctl", "is-system-running", "--wait"], timeout=left + 60, check=False)
+    try:
+        res = json.loads(p.stdout)
+    except ValueError:
+        # Only a policy refusal falls back to the agent's answer; any other
+        # failure to run the probe fails it.
+        if GUEST_EXEC_REFUSED.search(f"{p.stdout}\n{p.stderr}"):
+            return "agent"
+        raise DrillFailed("probe", f"guest-exec failed (rc {p.returncode})") from None
+    if not res.get("exited"):
+        raise DrillFailed("probe", "systemd did not settle in time")
+    state = probe_state(res.get("out-data"))
+    if state in ("running", "degraded"):
+        return state
+    if not state and GUEST_EXEC_REFUSED.search(res.get("err-data") or ""):
+        return "agent"   # SELinux let the exec run but not reach systemd
+    raise DrillFailed("probe", f"systemd state {state or 'empty'}")
+
+
+def drill(cfg, state, record, vmid_override=None, boot_it=True):
+    preflight(cfg, record)
+    covered = covered_guests(cfg, state)
+    if vmid_override is not None:
+        match = [g for g in covered if g[0] == vmid_override]
+        if not match:
+            raise DrillFailed("inventory", f"guest {vmid_override} is not covered by a backup job")
+        vmid, kind = match[0]
+    else:
+        vmid, kind = next_guest(covered, state)
+    cls = guest_class(vmid, kind, cfg["classes"])
+    record.update(vmid=vmid, type=kind, **{"class": cls})
+    record["_covered"] = covered
+
+    found = newest_archive(os.listdir(cfg["dump_dir"]), vmid, kind)
+    if not found:
+        raise DrillFailed("archive", f"no complete archive for {kind} {vmid}")
+    ts, name = found
+    path = os.path.join(cfg["dump_dir"], name)
+    record.update(
+        dump_time=iso(ts),
+        dump_age_hours=round((time.time() - ts) / 3600, 1),
+        dump_size_bytes=os.path.getsize(path),
+    )
+    log(f"drill: {cls} {vmid} from {name}")
+
+    try:
+        t0 = time.time()
+        try:
+            restore(cfg, vmid, kind, path)
+        except subprocess.SubprocessError as exc:
+            raise DrillFailed("restore", str(exc)) from exc
+        record["restore_minutes"] = minutes(time.time() - t0)
+
+        sanitise_guest(cfg, vmid, kind)
+        if not boot_it:
+            return
+        t1 = time.time()
+        record["boot_state"] = boot(cfg, vmid, kind, cls)
+        record["boot_minutes"] = minutes(time.time() - t1)
+    finally:
+        try:
+            if vmid in {g[0] for g in bench_guests()}:
+                destroy(vmid, kind)
+        except (subprocess.SubprocessError, ValueError, OSError) as exc:
+            record["notes"].append("destroy failed; the next run removes the leftover")
+            log(f"destroy: {exc}")
+
+
+# --- the receipt -------------------------------------------------------------
+
+RECEIPT_FIELDS = ("started_at", "finished_at", "vmid", "type", "class", "dump_time",
+                  "dump_age_hours", "dump_size_bytes", "restore_minutes", "boot_minutes",
+                  "boot_state", "result", "stage", "bench_pve")
+
+
+def public(record):
+    return {k: record.get(k) for k in RECEIPT_FIELDS}
+
+
+def fragment(state, last, bench_pve, now):
+    covered = {g[0] for g in state.get("covered_cache", [])}
+    guests = []
+    for vmid, g in sorted(state.get("guests", {}).items(), key=lambda kv: int(kv[0])):
+        if int(vmid) not in covered:
+            continue
+        guests.append({k: g.get(k) for k in (
+            "vmid", "type", "class", "last_drill", "result", "stage",
+            "dump_age_hours", "restore_minutes", "boot_minutes", "boot_state")})
+    return {
+        "schema": SCHEMA,
+        "generated_at": iso(now),
+        "bench_pve": bench_pve,
+        "last_run": public(last),
+        "guests": guests,
+        "rotation": {
+            "cycle": state.get("cycle", 1),
+            "covered": len(covered),
+            "drilled": len(set(state.get("cycle_done", [])) & covered),
+            "started_at": iso(state.get("cycle_started")),
+            "last_completed_at": iso(state.get("last_cycle_completed")),
+        },
+    }
+
+
+def fmt_min(m):
+    return "—" if m is None else f"{m:g} min"
+
+
+def monthly_summary(runs, month, bench_pve):
+    """The month's drills in the lupinus ADR-0003 receipt shape."""
+    rows = [r for r in runs if (r.get("started_at") or "").startswith(month)]
+    passed = [r for r in rows if r.get("result") == "pass"]
+
+    def total(r):
+        return (r.get("restore_minutes") or 0) + (r.get("boot_minutes") or 0)
+
+    slow = max(rows, key=total, default=None)
+    if slow is None or total(slow) == 0:
+        slowest = "—"
+    else:
+        slowest = (f"{slow.get('class')} {slow.get('vmid')}: restore "
+                   f"{fmt_min(slow.get('restore_minutes'))}, boot {fmt_min(slow.get('boot_minutes'))}")
+    if not rows:
+        green = "No drills ran"
+    else:
+        green = "Yes" if len(passed) == len(rows) else "No"
+    lines = [
+        f"# Restore drill receipt — {month}",
+        "",
+        "**What this is:** the restore bench's nightly drills for the month, written by "
+        "`restore-bench-drill` ([kalmia#449](https://github.com/lentago/kalmia/issues/449)). "
+        "Each drill restores one guest's newest backup from neptune onto a bridge with no "
+        "uplink, boots it, probes it and destroys it. Guests appear by vmid and class only.",
+        "",
+        "| Field | Value |",
+        "|---|---|",
+        f"| Period | {month} |",
+        "| Operator | the restore bench's timer, unattended |",
+        f"| Version tested | Proxmox VE {bench_pve or 'unknown'} on the bench; "
+        "archives from the cluster's own vzdump jobs |",
+        f"| Drills | {len(rows)}: {len(passed)} passed, {len(rows) - len(passed)} failed |",
+        f"| **Total elapsed time** | **{fmt_min(round(sum(total(r) for r in rows), 1))}** restoring and booting |",
+        f"| Slowest drill | {slowest} |",
+        f"| All checks green? | {green} |",
+        "",
+        "## Drills",
+        "",
+        "| Date (UTC) | Guest | Dump age | Restore | Boot to healthy | State | Result |",
+        "|---|---|---|---|---|---|---|",
+    ]
+    for r in rows:
+        guest = "—" if r.get("vmid") is None else f"{r.get('class')} {r.get('vmid')}"
+        age = "—" if r.get("dump_age_hours") is None else f"{r['dump_age_hours']:g} h"
+        result = r.get("result", "?") + (f" ({r['stage']})" if r.get("stage") else "")
+        lines.append(
+            f"| {(r.get('started_at') or '')[:16].replace('T', ' ')} | {guest} | {age} | "
+            f"{fmt_min(r.get('restore_minutes'))} | {fmt_min(r.get('boot_minutes'))} | "
+            f"{r.get('boot_state') or '—'} | {result} |"
+        )
+    lines.append("")
+    return "\n".join(lines)
+
+
+def loki_push(cfg, record):
+    line = json.dumps(public(record), sort_keys=True)
+    body = json.dumps({"streams": [{
+        "stream": {"job": "restore_bench", "result": record.get("result", "fail")},
+        "values": [[str(time.time_ns()), line]],
+    }]}).encode()
+    req = urllib.request.Request(cfg["loki_url"], data=body,
+                                 headers={"Content-Type": "application/json"})
+    try:
+        urllib.request.urlopen(req, timeout=15).close()
+    except OSError as exc:
+        log(f"loki: {exc}")
+
+
+def pane_card(record, test=False):
+    title = "Restore drill: wall claim test" if test else "Restore drill failed"
+    guest = "no guest" if record.get("vmid") is None else f"{record.get('class')} {record.get('vmid')}"
+    rows = [
+        ("Guest", guest),
+        ("Failed at", record.get("stage") or "—"),
+        ("When", (record.get("started_at") or "").replace("T", " ").replace("Z", " UTC")),
+        ("Dump age", "—" if record.get("dump_age_hours") is None else f"{record['dump_age_hours']:g} h"),
+        ("Look", "journalctl -u restore-bench-drill on restore-bench"),
+    ]
+    body = "".join(
+        f"<tr><th>{html.escape(k)}</th><td>{html.escape(str(v))}</td></tr>" for k, v in rows
+    )
+    return (
+        "<!doctype html><html><head><meta charset='utf-8'><style>"
+        "html,body{margin:0;width:1280px;height:720px;overflow:hidden;background:#141414;color:#eee;"
+        "font:24px/1.4 system-ui,sans-serif}"
+        ".w{padding:48px 56px}h1{font-size:52px;margin:0 0 8px;color:#ff8a65}"
+        "p{margin:0 0 32px;color:#bbb}table{border-collapse:collapse}"
+        "th{text-align:left;color:#999;font-weight:normal;padding:10px 32px 10px 0}"
+        "td{padding:10px 0}</style></head><body><div class='w'>"
+        f"<h1>{html.escape(title)}</h1>"
+        "<p>The restore bench could not restore and boot a backup (kalmia#449).</p>"
+        f"<table>{body}</table></div></body></html>\n"
+    )
+
+
+def pane(cfg, *args):
+    cmd = [cfg["pane_bin"], "--bus", cfg["viewport_dir"], *args]
+    return run(cmd, timeout=60, check=False).returncode
+
+
+def claim(cfg, record, test=False):
+    with tempfile.NamedTemporaryFile("w", suffix=".html", delete=False) as f:
+        f.write(pane_card(record, test))
+    try:
+        guest = f"{record.get('class') or 'bench'} {record.get('vmid') or ''}".strip()
+        title = ("Restore bench: wall claim test" if test else
+                 f"Restore drill failed: {guest} at {record.get('stage')}")
+        pane(cfg, "claim", cfg["pane_id"], "--class", "attention", "--title", title,
+             "--ttl", str(cfg["pane_ttl_min"]), "--origin", "fleet",
+             "--author", cfg["pane_author"], f.name)
+    finally:
+        os.unlink(f.name)
+
+
+def release(cfg):
+    if os.path.isdir(os.path.join(cfg["viewport_dir"], "panes", cfg["pane_id"])):
+        pane(cfg, "release", cfg["pane_id"], "--author", cfg["pane_author"])
+
+
+def publish(cfg, state, record):
+    """Write the receipts. Returns False when the share could not take them:
+    the drill's result stands, but the run exits non-zero so the unit fails."""
+    now = time.time()
+    written = True
+    bench_pve = record.get("bench_pve")
+    write_json(os.path.join(STATE_DIR, "state.json"), state)
+    with open(os.path.join(STATE_DIR, "runs.jsonl"), "a", encoding="utf-8") as f:
+        f.write(json.dumps({**public(record), "notes": record["notes"],
+                            "detail": record.get("detail")}, sort_keys=True) + "\n")
+    with open(os.path.join(STATE_DIR, "runs.jsonl"), encoding="utf-8") as f:
+        runs = [json.loads(line) for line in f if line.strip()]
+    try:
+        write_json(os.path.join(cfg["status_dir"], cfg["fragment"]), fragment(state, record, bench_pve, now))
+        month = record["started_at"][:7]
+        md = os.path.join(cfg["status_dir"], "restore-bench", f"{month}.md")
+        os.makedirs(os.path.dirname(md), exist_ok=True)
+        with open(md + ".tmp", "w", encoding="utf-8") as f:
+            f.write(monthly_summary(runs, month, bench_pve))
+        os.replace(md + ".tmp", md)
+    except OSError as exc:
+        log(f"RECEIPT NOT WRITTEN to {cfg['status_dir']}: {exc}")
+        written = False
+    loki_push(cfg, record)
+    if record["result"] == "fail":
+        claim(cfg, record)
+    else:
+        release(cfg)
+    return written
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    p.add_argument("--config", default=CONFIG)
+    p.add_argument("--vmid", type=int, help="drill this covered guest instead of the next one in rotation")
+    p.add_argument("--no-boot", action="store_true",
+                   help="restore, sanitise and check, then destroy without booting; publishes nothing")
+    p.add_argument("--test-claim", action="store_true",
+                   help="claim the wall pane with a test card, then exit; records nothing")
+    p.add_argument("--release", action="store_true", help="release the wall pane, then exit")
+    args = p.parse_args()
+    cfg = load_json(args.config, None)
+    if cfg is None:
+        sys.exit(f"cannot read {args.config}")
+
+    os.makedirs(STATE_DIR, exist_ok=True)
+    lock = open(LOCK, "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        sys.exit("another drill is running")
+
+    record = {"started_at": iso(time.time()), "notes": [], "bench_pve": pve_version()}
+    if args.test_claim:
+        claim(cfg, {**record, "stage": "test"}, test=True)
+        return 0
+    if args.release:
+        release(cfg)
+        return 0
+
+    state = load_json(os.path.join(STATE_DIR, "state.json"), {})
+    try:
+        drill(cfg, state, record, args.vmid, boot_it=not args.no_boot)
+        record.update(result="pass", stage=None)
+    except DrillFailed as exc:
+        record.update(result="fail", stage=exc.stage, detail=exc.detail)
+        log(f"FAIL at {exc.stage}: {exc.detail}")
+    except Exception as exc:  # noqa: BLE001 - any crash is a failed drill, and is published as one
+        record.update(result="fail", stage=record.get("stage") or "internal", detail=repr(exc))
+        log(f"FAIL (internal): {exc!r}")
+    record["finished_at"] = iso(time.time())
+    covered = record.pop("_covered", None)
+
+    if args.no_boot:
+        log(json.dumps({**public(record), "notes": record["notes"]}, indent=2))
+        return 0 if record["result"] == "pass" else 1
+
+    if record.get("vmid") is not None:
+        state.setdefault("guests", {})[str(record["vmid"])] = {
+            **{k: record.get(k) for k in ("vmid", "type", "class", "result", "stage",
+                                          "dump_age_hours", "restore_minutes",
+                                          "boot_minutes", "boot_state")},
+            "last_drill": record["started_at"],
+            "last_drill_ts": time.time(),
+        }
+        if covered:
+            advance_cycle(state, covered, record["vmid"], time.time())
+    written = publish(cfg, state, record)
+    log(f"drill {record['result']}: " + json.dumps(public(record), sort_keys=True))
+    return 0 if record["result"] == "pass" and written else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

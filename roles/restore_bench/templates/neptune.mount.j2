@@ -1,0 +1,16 @@
+# {{ ansible_managed }}
+# neptune {{ item.export }}, {{ item.mode }}, for the restore bench (#449).
+[Unit]
+Description=neptune {{ item.export }} ({{ item.mode }}) for the restore drill
+Documentation=https://github.com/lentago/kalmia/blob/main/docs/restore-bench.md
+Wants=network-online.target
+After=network-online.target
+
+[Mount]
+What={{ restore_bench_nas }}:{{ item.export }}
+Where={{ restore_bench_mount_root }}/{{ item.name }}
+Type=nfs
+Options={{ item.mode }},{{ restore_bench_mount_options }}
+
+[Install]
+WantedBy=remote-fs.target
