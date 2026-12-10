@@ -17,5 +17,6 @@ neptune_scrub_on_calendar: "Sat *-*-1..7 21:00:00"
 # kalmia's upsmon user in UGOS's upsd (#459, docs/ups.md). Keep the user and
 # the password file in step with nut_client_user / nut_client_secret_file.
 neptune_nut_ups: ups0
+neptune_nut_address: 192.168.139.6
 neptune_nut_user: kalmia-upsmon
 neptune_nut_secret_file: /etc/kalmia/nut-upsmon.secret

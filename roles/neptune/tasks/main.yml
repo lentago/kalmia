@@ -159,8 +159,13 @@
   become: true
   tags: [nut]
 
+# Written to a temporary name and renamed, so a failed run never leaves an
+# empty file that `creates:` would then keep forever.
 - name: Create kalmia's upsmon password (once)
-  ansible.builtin.shell: umask 077 && python3 -c 'import secrets; print(secrets.token_hex(24))' > {{ neptune_nut_secret_file }}
+  ansible.builtin.shell: >-
+    umask 077 &&
+    python3 -c 'import secrets; print(secrets.token_hex(24))' > {{ neptune_nut_secret_file }}.tmp &&
+    mv {{ neptune_nut_secret_file }}.tmp {{ neptune_nut_secret_file }}
   args:
     creates: "{{ neptune_nut_secret_file }}"
   become: true
@@ -172,6 +177,13 @@
   become: true
   register: neptune_nut_secret
   no_log: true
+  tags: [nut]
+
+- name: Require a usable upsmon password
+  ansible.builtin.assert:
+    that: (neptune_nut_secret.content | b64decode | trim | length) >= 32
+    fail_msg: "{{ neptune_nut_secret_file }} is short or empty: delete it and re-apply"
+    quiet: true
   tags: [nut]
 
 - name: Keep kalmia's upsmon user in upsd.users
@@ -212,8 +224,10 @@
   ansible.builtin.meta: flush_handlers
   tags: [nut]
 
+# Asked over the LAN address, as the clients ask: the assert above accepts a
+# LISTEN on that address alone, which localhost would not reach.
 - name: List the UPSes upsd serves
-  ansible.builtin.command: upsc -l localhost
+  ansible.builtin.command: upsc -l {{ neptune_nut_address }}
   register: neptune_nut_upses
   changed_when: false
   check_mode: false

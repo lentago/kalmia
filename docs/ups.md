@@ -32,7 +32,7 @@ monitoring.
 ## Check
 
 ```bash
-ssh cpitzi@neptune.local upsc -c ups0@localhost   # one line per logged-in monitor
+ssh cpitzi@neptune.local upsc -c ups0@192.168.139.6   # one line per logged-in monitor
 ssh pve4 'journalctl -u nut-monitor -n 5 -o cat'   # no "failed" lines
 ```
 
