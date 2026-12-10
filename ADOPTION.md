@@ -79,12 +79,7 @@ The clock runs from **"fresh OS installed, logged in at the desktop"** to
 >   administrator;
 > - installs the **Dash to Panel** GNOME extension, which replaces the top bar
 >   and the Ubuntu Dock with one panel at the bottom of each screen. Turn it
->   off in the Extensions app if you prefer the stock desktop;
-> - **deletes `/etc/claude-code/managed-settings.json`** if it exists, a
->   leftover from a retired role that is being removed
->   ([#456](https://github.com/lentago/kalmia/issues/456)). If your
->   organisation puts Claude Code policy in that file, copy it somewhere safe
->   first and put it back after the run, or wait for #456.
+>   off in the Extensions app if you prefer the stock desktop.
 
 ## Your values
 
