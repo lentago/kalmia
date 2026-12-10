@@ -10,16 +10,17 @@
 #
 # On anything unexpected it changes nothing and exits non-zero: the box stays
 # reachable on the installer's layout, and the drill refuses to run while any
-# bridge has a physical member. The restore_bench role templates the same
-# file afterwards (roles/restore_bench/templates/interfaces.j2), so keep the
-# two identical.
+# bridge has a physical member. The restore_bench role (#453) templates the
+# same file afterwards (its templates/interfaces.j2), so keep the two identical.
 set -euo pipefail
 
 # proxmox-first-boot passes the stage as $1 (before-network, network-online,
-# fully-up). Only an absolute path, for testing, names another file.
+# fully-up). An absolute path, for testing, names another file. Anything else
+# is refused, so a mistyped test path never reaches the live file.
 case ${1:-} in
+  ''|before-network|network-online|fully-up) f=/etc/network/interfaces ;;
   /*) f=$1 ;;
-  *) f=/etc/network/interfaces ;;
+  *) echo "first-boot: unexpected argument '$1': a stage name or an absolute path" >&2; exit 2 ;;
 esac
 
 if grep -q '^iface lan0 inet static' "$f"; then
