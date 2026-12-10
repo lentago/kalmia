@@ -70,13 +70,3 @@ restore_bench_pane_sha256: 75159cac491fa5d850ff17087d9af28c3f53ad84db7b2940b6f6b
 restore_bench_pane_id: restore-bench
 restore_bench_pane_author: root@restore-bench
 restore_bench_pane_ttl_min: 720
-
-# --- UPS ----------------------------------------------------------------------
-# A NUT secondary of neptune's UPS, as pve was. The MONITOR line, which holds
-# the upsmon credential, is copied at apply time from a node that monitors the
-# same UPS with the same user, so it is never in the repo or a workstation file.
-restore_bench_nut_peer: 192.168.139.210
-# The UPS as neptune's upsd names it (`upsc -l 192.168.139.6`). UGOS renamed it
-# from cyberpower to ups0 on 2026-11-29; the peer's line may still carry the
-# old name, so only its credential fields are taken from it.
-restore_bench_ups: ups0@192.168.139.6

@@ -1,0 +1,18 @@
+---
+# ============================================================================
+# nut_client: a NUT secondary of neptune's UPS (#459, docs/ups.md). Used by
+# pve_host (the cluster nodes) and restore_bench.
+# ============================================================================
+
+# The UPS as neptune's upsd names it (`upsc -l 192.168.139.6`). UGOS renamed it
+# from cyberpower to ups0 on 2026-11-29; the neptune role asserts the name.
+nut_client_ups: ups0@192.168.139.6
+
+# kalmia's upsmon user, kept in neptune's /etc/nut/upsd.users by the neptune
+# role, and the file on neptune holding its password. Keep both in step with
+# neptune_nut_user / neptune_nut_secret_file. The password is read at apply
+# time (no_log) and is never in the repo or a workstation file.
+nut_client_user: kalmia-upsmon
+nut_client_secret_file: /etc/kalmia/nut-upsmon.secret
+nut_client_server: neptune.local
+nut_client_server_user: cpitzi

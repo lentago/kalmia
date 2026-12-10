@@ -1,0 +1,78 @@
+---
+# ============================================================================
+# A NUT secondary of neptune's UPS (#459, docs/ups.md): on a power cut the
+# primary (neptune) raises FSD and this host shuts down cleanly. The settings
+# besides MONITOR are the ones every PVE node had by hand before #459.
+# ============================================================================
+- name: Install the NUT client
+  ansible.builtin.apt:
+    name: nut-client
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Read kalmia's upsmon password from neptune
+  ansible.builtin.slurp:
+    src: "{{ nut_client_secret_file }}"
+  delegate_to: "{{ nut_client_server }}"
+  remote_user: "{{ nut_client_server_user }}"
+  become: true
+  run_once: true
+  register: nut_client_secret
+  no_log: true
+
+- name: Require the upsmon password
+  ansible.builtin.assert:
+    that: (nut_client_secret.content | b64decode | trim | length) >= 32
+    fail_msg: >-
+      {{ nut_client_server }}:{{ nut_client_secret_file }} is missing or short.
+      Apply neptune.yml first (it creates the user and its password).
+    quiet: true
+
+- name: Set NUT to network client
+  ansible.builtin.copy:
+    dest: /etc/nut/nut.conf
+    content: |
+      # Managed by kalmia (roles/nut_client, #459).
+      MODE=netclient
+    owner: root
+    group: nut
+    mode: "0640"
+  notify: Restart nut-monitor
+
+- name: Deploy upsmon.conf
+  ansible.builtin.template:
+    src: upsmon.conf.j2
+    dest: /etc/nut/upsmon.conf
+    owner: root
+    group: nut
+    mode: "0640"
+  no_log: true
+  notify: Restart nut-monitor
+
+- name: Enable the NUT monitor
+  ansible.builtin.systemd_service:
+    name: nut-monitor
+    enabled: true
+    state: started
+  ignore_errors: "{{ ansible_check_mode }}"
+
+- name: Flush handlers so the monitor runs with this config
+  ansible.builtin.meta: flush_handlers
+
+# upsd lists the address of every monitor logged in to the UPS (LISTCLIENT
+# needs no login), so this proves the credential and the UPS name end to end.
+- name: Read this host's addresses
+  ansible.builtin.command: hostname -I
+  register: nut_client_addrs
+  changed_when: false
+  check_mode: false
+
+- name: Wait until neptune lists this host as a logged-in monitor
+  ansible.builtin.command: upsc -c {{ nut_client_ups }}
+  register: nut_client_logins
+  until: nut_client_logins.stdout_lines | intersect(nut_client_addrs.stdout.split()) | length > 0
+  retries: 12
+  delay: 5
+  changed_when: false
+  when: not ansible_check_mode

@@ -299,13 +299,15 @@ by design; the guest itself is defined in `terraform/containers.tf`.
 The third targets the hypervisors themselves: `pve-host.yml` + the `pve_host`
 role set lvmthin autoextend and a nightly LXC fstrim on every Proxmox node,
 and install the mount hook that lets the Terraform pipeline attach allowlisted
-bind mounts (#190). Unlike the others it is pushed over SSH, since PVE nodes
+bind mounts (#190). Through the `nut_client` role every node is also a NUT
+secondary of neptune's UPS (see [`docs/ups.md`](docs/ups.md)). Unlike the others it is pushed over SSH, since PVE nodes
 carry no Ansible — see [`docs/pve-host.md`](docs/pve-host.md).
 
 `neptune.yml` + the `neptune` role make the NAS a push target too: an hourly
 scrub-state fragment feeds `status/backups.json`, the backup status file the
 lab status board reads — see [`docs/backup-status.md`](docs/backup-status.md). It
-also runs `corosync-qnetd`, the cluster's QDevice — see [`docs/qdevice.md`](docs/qdevice.md).
+also runs `corosync-qnetd`, the cluster's QDevice — see [`docs/qdevice.md`](docs/qdevice.md) —
+and keeps kalmia's monitor user in the UPS server UGOS runs, see [`docs/ups.md`](docs/ups.md).
 
 The fourth: `pe-publish.yml` + the `pe_publish` role provision LXC 123, the
 self-hosted Actions runner that publishes `cpitzi/professional-endeavors` to

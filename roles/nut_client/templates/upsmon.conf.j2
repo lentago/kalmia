@@ -1,8 +1,8 @@
 # {{ ansible_managed }}
-# A secondary of neptune's UPS (#449). The MONITOR line is copied from
-# {{ restore_bench_nut_peer }} at apply time; its credential is never in the repo.
+# A secondary of neptune's UPS (roles/nut_client, kalmia#459, docs/ups.md). The
+# password is read from neptune at apply time; it is never in the repo.
 RUN_AS_USER nut
-{{ restore_bench_nut_monitor }}
+MONITOR {{ nut_client_ups }} 1 {{ nut_client_user }} {{ nut_client_secret.content | b64decode | trim }} secondary
 MINSUPPLIES 1
 SHUTDOWNCMD "/sbin/shutdown -h +0"
 POLLFREQ 5
