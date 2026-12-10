@@ -10,11 +10,17 @@
 #
 # On anything unexpected it changes nothing and exits non-zero: the box stays
 # reachable on the installer's layout, and the drill refuses to run while any
-# bridge has a physical member. The restore_bench role (to follow on #449)
-# templates the same file afterwards, so keep the two identical.
+# bridge has a physical member. The restore_bench role templates the same
+# file afterwards (roles/restore_bench/templates/interfaces.j2), so keep the
+# two identical.
 set -euo pipefail
 
-f=${1:-/etc/network/interfaces}  # a path argument is for testing only
+# proxmox-first-boot passes the stage as $1 (before-network, network-online,
+# fully-up). Only an absolute path, for testing, names another file.
+case ${1:-} in
+  /*) f=$1 ;;
+  *) f=/etc/network/interfaces ;;
+esac
 
 if grep -q '^iface lan0 inet static' "$f"; then
   echo "first-boot: $f already has the bench layout"
