@@ -79,6 +79,9 @@ pve_host_backup_status_dest: /mnt/neptune-lentago/web/status/backups.json
 # neptune's scrub fragment (roles/neptune, neptune_nas_status_path), same file
 # seen through the share.
 pve_host_backup_status_nas_fragment: /mnt/neptune-lentago/status-src/nas.json
+# The restore bench's drill fragment (roles/restore_bench, #449), written by the
+# bench into the same directory.
+pve_host_backup_status_drill_fragment: /mnt/neptune-lentago/status-src/restore-bench.json
 pve_host_backup_status_on_calendar: hourly
 
 # --- Bluetooth (docs/pve-host.md § Bluetooth) --------------------------------

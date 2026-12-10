@@ -6,5 +6,5 @@ RequiresMountsFor=/mnt/neptune-lentago
 
 [Service]
 Type=oneshot
-ExecStart=/usr/local/sbin/kalmia-backup-status --dest {{ pve_host_backup_status_dest }} --nas-fragment {{ pve_host_backup_status_nas_fragment }} --storage {{ pve_host_backup_status_storage }}
+ExecStart=/usr/local/sbin/kalmia-backup-status --dest {{ pve_host_backup_status_dest }} --nas-fragment {{ pve_host_backup_status_nas_fragment }} --drill-fragment {{ pve_host_backup_status_drill_fragment }} --storage {{ pve_host_backup_status_storage }}
 Nice=10
