@@ -55,9 +55,9 @@ GUEST_PORT_PREFIXES = ("tap", "veth", "fwpr", "fwln")
 # handled separately because volume mount points are the guest's own data.
 QEMU_DROP = re.compile(
     r"^(usb\d+|hostpci\d+|parallel\d+|virtiofs\d+|numa\d+"
-    r"|hookscript|args|affinity|onboot|startup|vcpus|balloon)$"
+    r"|hookscript|args|affinity|onboot|startup|vcpus|balloon|protection)$"
 )
-LXC_DROP = re.compile(r"^(dev\d+|hookscript|onboot|startup|lxc\.mount\.entry)$")
+LXC_DROP = re.compile(r"^(dev\d+|hookscript|onboot|startup|protection|lxc\.mount\.entry)$")
 NET_KEY = re.compile(r"^net\d+$")
 MP_KEY = re.compile(r"^mp\d+$")
 NET_DROP = ("tag", "trunks", "firewall")
@@ -354,6 +354,9 @@ def pve_version():
 def destroy(vmid, kind):
     tool = "qm" if kind == "qemu" else "pct"
     run([tool, "stop", str(vmid), "--skiplock", "1"], timeout=300, check=False)
+    # A guest restored but never sanitised (a failed run) still carries the
+    # source's protection flag (VM 100 has it, kalmia#388), which blocks destroy.
+    run([tool, "set", str(vmid), "--protection", "0"], timeout=120, check=False)
     if kind == "qemu":
         run(["qm", "destroy", str(vmid), "--purge", "1",
              "--destroy-unreferenced-disks", "1", "--skiplock", "1"], timeout=900)

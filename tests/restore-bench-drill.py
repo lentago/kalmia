@@ -37,6 +37,7 @@ cpu: Broadwell-noTSX-IBRS
 memory: 8192
 net0: virtio=02:8B:4F:E2:7B:AF,bridge=vmbr0
 onboot: 1
+protection: 1
 scsi0: drill:vm-100-disk-1,size=32G
 startup: order=1
 usb0: host=303a:831a
@@ -92,6 +93,7 @@ class Sanitise(unittest.TestCase):
         self.assertNotIn("[PENDING]", new)
         self.assertNotIn("usb2", new)
         self.assertNotIn("startup", cfg)
+        self.assertNotIn("protection", cfg)  # it would block the destroy (kalmia#388)
         self.assertEqual(cfg["onboot"], "0")
         self.assertEqual(cfg["memory"], "8192")
         self.assertEqual(cfg["scsi0"], "drill:vm-100-disk-1,size=32G")
@@ -137,6 +139,8 @@ class Sanitise(unittest.TestCase):
             ("qemu", "cores: 4\nsockets: 2\n", "vCPUs"),
             ("lxc", "mp0: /mnt/x,mp=/y\n", "bind mount"),
             ("lxc", "onboot: 1\n", "onboot"),
+            ("qemu", "protection: 1\n", "protection"),
+            ("lxc", "protection: 1\n", "protection"),
         ):
             problems = drill.check_config(kind, pairs(text), BR, MEM, CORES)
             self.assertTrue(any(needle in p for p in problems), (text, problems))
