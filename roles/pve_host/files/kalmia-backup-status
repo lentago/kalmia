@@ -4,8 +4,9 @@
 Runs on one PVE node (pve_host_backup_status_nodes). Reads the cluster API with
 pvesh (guests, the vzdump jobs, the archives on the backup storage, recent
 vzdump tasks), folds in the NAS scrub fragment that neptune's own timer writes
-(roles/neptune), and publishes one file to the NAS web share, where pub serves
-it at http://pub.lan/status/backups.json.
+(roles/neptune) and the restore bench's drill fragment (roles/restore_bench,
+#449), and publishes one file to the NAS web share, where pub serves it at
+http://pub.lan/status/backups.json.
 
 Statuses, timestamps and counts only: no guest names, hostnames, addresses or
 secrets (pub.lan is LAN-readable with open directory browsing). The file is
@@ -28,6 +29,8 @@ SCHEMA = 1
 TASK_WINDOW_S = 7 * 86400
 # A NAS fragment older than this is reported as such, not trusted as current.
 NAS_STALE_S = 26 * 3600
+# The restore bench drills nightly, so the same bound means a night was missed.
+DRILL_STALE_S = 26 * 3600
 
 
 def iso(ts):
@@ -59,8 +62,9 @@ def pvesh(*args):
     return json.loads(out)
 
 
-def read_nas(path, now):
-    """The scrub fragment from neptune, or None when it cannot be read."""
+def read_fragment(path, now, stale_s):
+    """A producer's fragment with `fragment_stale` added, or None when it
+    cannot be read. Stale when older than `stale_s` or carrying no time."""
     try:
         with open(path, encoding="utf-8") as f:
             frag = json.load(f)
@@ -73,8 +77,13 @@ def read_nas(path, now):
         ).timestamp()
     except (TypeError, ValueError):
         age = None
-    frag["fragment_stale"] = age is None or age > NAS_STALE_S
+    frag["fragment_stale"] = age is None or age > stale_s
     return frag
+
+
+def read_nas(path, now):
+    """The scrub fragment from neptune, or None when it cannot be read."""
+    return read_fragment(path, now, NAS_STALE_S)
 
 
 def build(args, now):
@@ -150,6 +159,10 @@ def build(args, now):
             ],
         },
         "nas": read_nas(args.nas_fragment, now),
+        # The restore bench's nightly drill (#449); None until its first run.
+        "restore_drill": (
+            read_fragment(args.drill_fragment, now, DRILL_STALE_S) if args.drill_fragment else None
+        ),
         # A second or off-site copy. None exists today; fill this in when one does.
         "offsite": None,
     }
@@ -174,6 +187,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--dest", required=True, help="path of backups.json")
     p.add_argument("--nas-fragment", required=True, help="neptune's scrub fragment")
+    p.add_argument("--drill-fragment", help="the restore bench's drill fragment")
     p.add_argument("--storage", default="neptune", help="PVE backup storage id")
     p.add_argument("--print", action="store_true", help="print instead of writing")
     args = p.parse_args()
