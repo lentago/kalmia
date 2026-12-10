@@ -48,8 +48,8 @@ The clock runs from **"fresh OS installed, logged in at the desktop"** to
 - [ ] You know your account's `sudo` password. The play installs system
       packages with `sudo`, and it will stop and ask.
 - [ ] A terminal is open (on Ubuntu, press `Ctrl+Alt+T`).
-- [ ] You have read the next two heads-ups. Both change what the run does to
-      your machine.
+- [ ] You have read the next three heads-ups. They say what the run changes
+      on your machine beyond installing tools.
 
 > **Heads up: the profile will not pick itself on a desktop PC.** The play
 > works out your profile from the machine's facts. It picks `ubuntu_laptop`
@@ -66,6 +66,25 @@ The clock runs from **"fresh OS installed, logged in at the desktop"** to
 > certainly want it off, so step 3 passes `-e clone_repos=false`. To clone your
 > own org's repositories instead, see
 > [Optional: clone your own repositories](#optional-clone-your-own-repositories).
+
+> **Heads up: what else the `ubuntu_laptop` profile changes.** Besides the
+> tools, the run:
+>
+> - installs and starts the **SSH server** (`openssh-server`), so the machine
+>   accepts logins over the network on port 22. The play leaves its settings at
+>   Ubuntu's defaults. If you do not want remote logins, stop it afterwards
+>   with `sudo systemctl disable --now ssh`;
+> - adds you to the **`docker` group**, which on Linux is as good as root:
+>   anyone logged in as you can run any container as the machine's
+>   administrator;
+> - installs the **Dash to Panel** GNOME extension, which replaces the top bar
+>   and the Ubuntu Dock with one panel at the bottom of each screen. Turn it
+>   off in the Extensions app if you prefer the stock desktop;
+> - **deletes `/etc/claude-code/managed-settings.json`** if it exists, a
+>   leftover from a retired role that is being removed
+>   ([#456](https://github.com/lentago/kalmia/issues/456)). If your
+>   organisation puts Claude Code policy in that file, copy it somewhere safe
+>   first and put it back after the run, or wait for #456.
 
 ## Your values
 
@@ -142,7 +161,9 @@ column), so a failure points you at the role to look at.
 
 > **Heads up (C4).** Terraform comes from a step that is allowed to fail
 > quietly: if the download hiccups the play carries on, and C4 is where you find
-> out. Re-run step 6; it retries. Skip this if C4 passed.
+> out. Run step 3 again: it retries the download, and that run will report the
+> Terraform task as changed. Then do step 6, which should now report
+> `changed=0`. Skip this if C4 passed.
 
 > **Heads up (C7, C9, C12).** `node`, `claude` and the prompt come from your
 > shell's startup file, which the play edits. A terminal that was already open
