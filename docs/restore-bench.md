@@ -98,7 +98,10 @@ installer; the playbook wipes it later.
    stick's **UEFI** entry. The box boots UEFI today.
 3. The installer's menu shows **Automated Installation** and starts it by
    itself after 10 seconds. Nothing is asked. The install takes about 10
-   minutes, then the box reboots.
+   minutes, then the box reboots. Don't touch the keyboard while the stick
+   loads. On the first install (2026-12-09) a key pressed too early gave a GRUB
+   `file /boot/… not found` error. If you see it, power-cycle, pick the UEFI
+   entry again, and let the countdown run.
 4. Remove the stick when the screen goes dark for the reboot, so the NUC boots
    from disk.
 5. The console shows the login prompt with
@@ -118,7 +121,11 @@ If the network check fails, the first-boot hook didn't apply. Its log is in
 layout: `vmbr0` is bridged to the LAN and carries the management address, so
 the isolation above does **not** hold yet. Nothing is restored in that state:
 the drill refuses to run while any bridge has a physical member, and the
-restore_bench playbook writes the bench layout itself when it runs.
+restore_bench playbook writes the bench layout itself when it runs. On
+2026-12-09 the hook failed this way (fixed in #458): the layout was applied over
+SSH instead, with `first-boot.sh before-network` and a detached `ifreload -a`,
+behind a timer that would have restored the installer's file after four
+minutes. The address stays on the same NIC, so the session survives.
 
 If the install itself fails, the installer drops to a shell
 (`reboot-on-error = false`). Its logs are `/tmp/auto_installer.log` and
@@ -143,7 +150,7 @@ ansible-playbook -i 192.168.139.8, -u root restore-bench.yml
 | apt sources | The enterprise repositories disabled, `pve-no-subscription` enabled |
 | `drill` storage | VG `drill` on the M.2 SSD, thin pool `data` at 95% of it, registered as PVE `lvmthin` storage `drill` for images and container root disks. The play refuses to touch a disk that is not already the `drill` VG unless `restore_bench_init_drill_disk=true` |
 | neptune mounts | systemd mount units, NFSv3, `soft`: `/volume1/PROXMOX/dump` **read-only** at `/mnt/neptune/dump`; `/volume1/lentago/status-src` and `/volume1/lentago/web/viewport` read-write at `/mnt/neptune/status` and `/mnt/neptune/viewport`, the only places the drill writes. No credential: the exports admit the LAN with `all_squash`. A server-side read-only export is #451 |
-| NUT | A secondary of `cyberpower@192.168.139.6`, as pve was. The `MONITOR` line, which carries the `upsmon` credential, is read from pve4's `upsmon.conf` at apply time (`no_log`), so it is never in the repo or a workstation file. No early load-shedding: a box shut down on battery stays off when the power returns unless the UPS cycles its outlets |
+| NUT | A secondary of `ups0@192.168.139.6`, neptune's CyberPower CP1500, as pve was. The `upsmon` credential is taken from the `MONITOR` line in pve4's `upsmon.conf` at apply time (`no_log`), so it is never in the repo or a workstation file. The UPS name comes from `restore_bench_ups`, not from pve4, whose line still names `cyberpower`. UGOS renamed the UPS to `ups0` on 2026-11-29. No early load-shedding: a box shut down on battery stays off when the power returns unless the UPS cycles its outlets |
 | `pane` | brasenia's `bin/pane` at a pinned commit, checked against its sha256 |
 | The drill | `/usr/local/sbin/restore-bench-drill`, its settings in `/etc/restore-bench/config.json`, `restore-bench-drill.service` and `.timer` |
 

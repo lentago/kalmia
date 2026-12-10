@@ -51,20 +51,33 @@
 
 # --- Packages -----------------------------------------------------------------
 # No subscription: the enterprise repositories answer 401 and would fail every
-# apt update.
-- name: Point apt at the no-subscription repository
+# apt update. They are disabled in place, so whatever release the installer
+# configured (ceph-tentacle on 9.3) is kept as shipped. Each holds one deb822
+# stanza, so the appended line applies to it.
+- name: Find the enterprise repositories the installer configured
+  ansible.builtin.stat:
+    path: "/etc/apt/sources.list.d/{{ item }}"
+  loop:
+    - pve-enterprise.sources
+    - ceph.sources
+  register: restore_bench_enterprise_sources
+
+- name: Disable the enterprise repositories
+  ansible.builtin.lineinfile:
+    path: "{{ item.stat.path }}"
+    regexp: "^Enabled:"
+    line: "Enabled: no"
+  loop: "{{ restore_bench_enterprise_sources.results | selectattr('stat.exists') | list }}"
+  loop_control:
+    label: "{{ item.item }}"
+
+- name: Enable the no-subscription repository
   ansible.builtin.template:
     src: apt.sources.j2
-    dest: "/etc/apt/sources.list.d/{{ item.file }}"
+    dest: /etc/apt/sources.list.d/pve-no-subscription.sources
     owner: root
     group: root
     mode: "0644"
-  loop:
-    - { file: pve-enterprise.sources, uri: "https://enterprise.proxmox.com/debian/pve", component: pve-enterprise, enabled: false }
-    - { file: ceph.sources, uri: "https://enterprise.proxmox.com/debian/ceph-squid", component: enterprise, enabled: false }
-    - { file: pve-no-subscription.sources, uri: "http://download.proxmox.com/debian/pve", component: pve-no-subscription, enabled: true }
-  loop_control:
-    label: "{{ item.file }}"
 
 - name: Install the NUT client
   ansible.builtin.apt:
@@ -89,11 +102,13 @@
   register: restore_bench_pv
   changed_when: false
   failed_when: false
+  check_mode: false
 
 - name: Read what else is on the drill disk
   ansible.builtin.command: lsblk -lnpo NAME,FSTYPE {{ restore_bench_disk.stat.lnk_source }}
   register: restore_bench_disk_content
   changed_when: false
+  check_mode: false
   when: restore_bench_pv.stdout | trim != restore_bench_drill_vg
 
 - name: Refuse to wipe the drill disk without the init flag
@@ -131,12 +146,15 @@
     thinpool: "{{ restore_bench_drill_pool }}"
     size: "{{ restore_bench_drill_size }}"
     shrink: false
+  # In check mode a VG this run would create does not exist yet.
+  ignore_errors: "{{ ansible_check_mode }}"
 
 - name: Read the PVE storage list
   ansible.builtin.command: pvesm status --storage {{ restore_bench_storage }}
   register: restore_bench_pvesm
   changed_when: false
   failed_when: false
+  check_mode: false
 
 - name: Register the drill pool as PVE storage
   ansible.builtin.command: >-
@@ -185,17 +203,19 @@
   register: restore_bench_peer_upsmon
   no_log: true
 
-- name: Keep the peer's MONITOR line for this UPS
+- name: Keep the peer's MONITOR credential, pointed at this UPS
   ansible.builtin.set_fact:
     restore_bench_nut_monitor: >-
       {{ (restore_bench_peer_upsmon.content | b64decode).splitlines()
-         | select('match', '^MONITOR ' ~ (restore_bench_ups | regex_escape) ~ ' ') | first | default('') }}
+         | select('match', '^MONITOR [^ ]+@' ~ (restore_bench_ups.split('@') | last | regex_escape) ~ ' ')
+         | map('regex_replace', '^MONITOR [^ ]+ ', 'MONITOR ' ~ restore_bench_ups ~ ' ')
+         | first | default('') }}
   no_log: true
 
 - name: Require the MONITOR line
   ansible.builtin.assert:
     that: restore_bench_nut_monitor | length > 0
-    fail_msg: "{{ restore_bench_nut_peer }} has no MONITOR line for {{ restore_bench_ups }}"
+    fail_msg: "{{ restore_bench_nut_peer }} has no MONITOR line for a UPS on {{ restore_bench_ups.split('@') | last }}"
     quiet: true
 
 - name: Set NUT to network client
