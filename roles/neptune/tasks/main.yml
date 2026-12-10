@@ -141,3 +141,104 @@
   become: true
   ignore_errors: "{{ ansible_check_mode }}"
   tags: [qnetd]
+
+# --- UPS server: kalmia's upsmon user (#459, docs/ups.md) --------------------
+# UGOS runs upsd and rewrites /etc/nut/* whenever its UPS settings are saved.
+# On 2026-11-29 that renamed the UPS and dropped the user every PVE node logged
+# in with, and before that (from 2026-09-03) upsd was not listening on the LAN.
+# kalmia keeps its own secondary user in a marked block, so a re-apply restores
+# it, and its password in a file outside /etc/nut, so a UGOS save cannot change
+# it under the clients.
+- name: Create kalmia's config directory
+  ansible.builtin.file:
+    path: "{{ neptune_nut_secret_file | dirname }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+  become: true
+  tags: [nut]
+
+# Written to a temporary name and renamed, so a failed run never leaves an
+# empty file that `creates:` would then keep forever.
+- name: Create kalmia's upsmon password (once)
+  ansible.builtin.shell: >-
+    umask 077 &&
+    python3 -c 'import secrets; print(secrets.token_hex(24))' > {{ neptune_nut_secret_file }}.tmp &&
+    mv {{ neptune_nut_secret_file }}.tmp {{ neptune_nut_secret_file }}
+  args:
+    creates: "{{ neptune_nut_secret_file }}"
+  become: true
+  tags: [nut]
+
+- name: Read kalmia's upsmon password
+  ansible.builtin.slurp:
+    src: "{{ neptune_nut_secret_file }}"
+  become: true
+  register: neptune_nut_secret
+  no_log: true
+  tags: [nut]
+
+- name: Require a usable upsmon password
+  ansible.builtin.assert:
+    that: (neptune_nut_secret.content | b64decode | trim | length) >= 32
+    fail_msg: "{{ neptune_nut_secret_file }} is short or empty: delete it and re-apply"
+    quiet: true
+  tags: [nut]
+
+- name: Keep kalmia's upsmon user in upsd.users
+  ansible.builtin.blockinfile:
+    path: /etc/nut/upsd.users
+    marker: "# {mark} kalmia upsmon user (roles/neptune, kalmia#459)"
+    block: |
+      [{{ neptune_nut_user }}]
+        password = {{ neptune_nut_secret.content | b64decode | trim }}
+        upsmon secondary
+    owner: root
+    group: nut
+    mode: "0640"
+  become: true
+  no_log: true
+  notify: Reload nut-server
+  tags: [nut]
+
+- name: Read upsd's listen addresses
+  ansible.builtin.slurp:
+    src: /etc/nut/upsd.conf
+  become: true
+  register: neptune_upsd_conf
+  tags: [nut]
+
+- name: Require upsd to listen on the LAN
+  ansible.builtin.assert:
+    that: >-
+      (neptune_upsd_conf.content | b64decode).splitlines()
+      | select('match', '^LISTEN +(0\.0\.0\.0|::|192\.168\.139\.6)( |$)') | list | length > 0
+    fail_msg: >-
+      upsd on neptune does not listen on the LAN (/etc/nut/upsd.conf), so no PVE
+      node can reach the UPS. Turn on the NUT server in UGOS's UPS settings.
+    quiet: true
+  tags: [nut]
+
+- name: Flush handlers so upsd has kalmia's user
+  ansible.builtin.meta: flush_handlers
+  tags: [nut]
+
+# Asked over the LAN address, as the clients ask: the assert above accepts a
+# LISTEN on that address alone, which localhost would not reach.
+- name: List the UPSes upsd serves
+  ansible.builtin.command: upsc -l {{ neptune_nut_address }}
+  register: neptune_nut_upses
+  changed_when: false
+  check_mode: false
+  tags: [nut]
+
+- name: Require the UPS name the clients use
+  ansible.builtin.assert:
+    that: neptune_nut_ups in neptune_nut_upses.stdout_lines
+    fail_msg: >-
+      upsd serves {{ neptune_nut_upses.stdout_lines | join(', ') }}, not
+      {{ neptune_nut_ups }}: UGOS renamed the UPS. Update neptune_nut_ups and
+      nut_client_ups, then re-apply the clients.
+    quiet: true
+  tags: [nut]

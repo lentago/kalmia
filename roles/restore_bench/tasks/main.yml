@@ -118,13 +118,6 @@
     group: root
     mode: "0644"
 
-- name: Install the NUT client
-  ansible.builtin.apt:
-    name: nut-client
-    state: present
-    update_cache: true
-    cache_valid_time: 3600
-
 # --- The drill pool on the M.2 SSD --------------------------------------------
 - name: Resolve the drill disk
   ansible.builtin.stat:
@@ -253,56 +246,10 @@
   loop: "{{ restore_bench_mount_units }}"
   ignore_errors: "{{ ansible_check_mode }}"
 
-# --- UPS: a NUT secondary of neptune's UPS --------------------------------------
-- name: Read the MONITOR line from a node on the same UPS
-  ansible.builtin.slurp:
-    src: /etc/nut/upsmon.conf
-  delegate_to: "{{ restore_bench_nut_peer }}"
-  register: restore_bench_peer_upsmon
-  no_log: true
-
-- name: Keep the peer's MONITOR credential, pointed at this UPS
-  ansible.builtin.set_fact:
-    restore_bench_nut_monitor: >-
-      {{ (restore_bench_peer_upsmon.content | b64decode).splitlines()
-         | select('match', '^MONITOR [^ ]+@' ~ (restore_bench_ups.split('@') | last | regex_escape) ~ ' ')
-         | map('regex_replace', '^MONITOR [^ ]+ ', 'MONITOR ' ~ restore_bench_ups ~ ' ')
-         | first | default('') }}
-  no_log: true
-
-- name: Require the MONITOR line
-  ansible.builtin.assert:
-    that: restore_bench_nut_monitor | length > 0
-    fail_msg: "{{ restore_bench_nut_peer }} has no MONITOR line for a UPS on {{ restore_bench_ups.split('@') | last }}"
-    quiet: true
-
-- name: Set NUT to network client
-  ansible.builtin.copy:
-    dest: /etc/nut/nut.conf
-    content: |
-      # Managed by kalmia (roles/restore_bench, #449).
-      MODE=netclient
-    owner: root
-    group: nut
-    mode: "0640"
-  notify: Restart nut-monitor
-
-- name: Deploy upsmon.conf
-  ansible.builtin.template:
-    src: upsmon.conf.j2
-    dest: /etc/nut/upsmon.conf
-    owner: root
-    group: nut
-    mode: "0640"
-  no_log: true
-  notify: Restart nut-monitor
-
-- name: Enable the NUT monitor
-  ansible.builtin.systemd_service:
-    name: nut-monitor
-    enabled: true
-    state: started
-  ignore_errors: "{{ ansible_check_mode }}"
+# --- UPS: a NUT secondary of neptune's UPS (#459) ----------------------------
+- name: Monitor neptune's UPS
+  ansible.builtin.import_role:
+    name: nut_client
 
 # --- The drill ----------------------------------------------------------------
 - name: Install pane (brasenia's viewport bus client, pinned)

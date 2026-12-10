@@ -13,3 +13,10 @@ neptune_nas_status_on_calendar: hourly
 # run of a few hours ends before guests-weekly (Sun 03:00). Idle I/O class
 # (-c 3) yields to the PVE backup jobs.
 neptune_scrub_on_calendar: "Sat *-*-1..7 21:00:00"
+
+# kalmia's upsmon user in UGOS's upsd (#459, docs/ups.md). Keep the user and
+# the password file in step with nut_client_user / nut_client_secret_file.
+neptune_nut_ups: ups0
+neptune_nut_address: 192.168.139.6
+neptune_nut_user: kalmia-upsmon
+neptune_nut_secret_file: /etc/kalmia/nut-upsmon.secret
