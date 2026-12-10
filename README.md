@@ -321,6 +321,12 @@ Bedrock Dedicated Server that LAN clients join as an added server, serving the
 world the pub.lan worlds page announces — see
 [`docs/minecraft-lan.md`](docs/minecraft-lan.md).
 
+The seventh is bare metal: the restore bench (the NUC at `192.168.139.8`,
+formerly the cluster node `pve`) restores one neptune backup a night onto a
+bridge with no uplink, boots it and records how long each step took. It is
+reinstalled from an automated-install ISO that `forge/restore-bench/` builds
+from a committed answer file. See [`docs/restore-bench.md`](docs/restore-bench.md).
+
 The Terraform layer that declares these guests carries its own naming-debt
 footnote: kalmia's state backend migrated to `solidago-tfstate-*` keys
 (2026-07-08), so this repo's own state sits under a `solidago` prefix — an
