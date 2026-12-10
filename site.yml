@@ -96,9 +96,6 @@
     - role: dev_host
       tags: [dev-host]
       when: dev_host | bool
-    - role: viewer_host  # retired: removes the old viewer hook (see the role)
-      tags: [viewer-host]
-      when: workstation_profile == 'ubuntu_laptop'
     - role: claude_transcripts
       tags: [claude-transcripts]
       when: claude_transcripts | bool
