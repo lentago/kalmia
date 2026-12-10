@@ -1,0 +1,53 @@
+# Proxmox VE automated-install answer file for the restore bench (kalmia#449):
+# the Intel NUC at 192.168.139.8 that restores one neptune backup a night onto
+# a bridge with no uplink. build-iso.sh embeds this file in the installer ISO;
+# see docs/restore-bench.md. Format: https://pve.proxmox.com/wiki/Automated_Installation
+#
+# No secret lives here. At build time container-build.sh (run by build-iso.sh)
+# replaces @ROOT_PASSWORD_HASHED@ with the hash of a random password that it
+# generates and then discards, so nobody knows the root password. The box is
+# reached with the SSH keys below.
+
+[global]
+keyboard = "en-us"
+country = "us"
+fqdn = "restore-bench.lan"
+mailto = "root@restore-bench.lan"
+timezone = "America/New_York"
+root-password-hashed = "@ROOT_PASSWORD_HASHED@"
+root-ssh-keys = [
+  # driver (ThinkPad) and penguin (Chromebook) share this key.
+  "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQCbnPjDFmbYusUw13NsD5h+NMRA/l8JAjaSZF94ohUvMQvXTY5ozTnBl5fWtd9UHof9ftE4hLdih/sSdDxRJAtq9SSCSb4OuFsEy+CFJpM6/f6mtsCjrL3TE11f5M6hiGX7423gdW0FXBLgC6klTWK023lt21S9VU0um6XIPicdsMg8udOVKSYPquPSq6XhB7ngpPjN7XdELfzSJYAwlgTaoFjw1ZvdQfMRslCXdx/AhbKBSlQKBsf/LkLZJCZACvt1+Z1vZtJr7kq7WqANEzJqrTZWDTF5NnEPU6eHDVqCh8lZZkaBY6cTNIIugwW3UMSrbw3I40OD9/qGpleyLowmf8cxX1WHY/HbVAxpmxYbWO5f4N9l6lFe6tdVwaTGtlj3jEJFM/CPZP6ygp6m9OqgaXXwSG6vFuJKz4XQvtF3hBmRs+vlzgflkF+5h/qKh+e29g/bkj82zMA8cfIdwoT9n2DdP3LHIfSFo/l9l9AANPKHFtvZq6saHIx5Dp/Pd8M= cpitzi@penguin",
+  # xws (VM 102), the dev host.
+  "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIHfTzag/D3L36ciwHOomPzdc4vQQcojEZK+9FjNTOI0 cpitzi@xubuntu-ws",
+]
+reboot-on-error = false
+
+[network]
+# The Firewalla reserves 192.168.139.8 for this NIC's MAC.
+source = "from-dhcp"
+
+[network.interface-name-pinning]
+enabled = true
+
+# first-boot.sh expects the onboard NIC to be named lan0.
+[network.interface-name-pinning.mapping]
+"b8:ae:ed:76:96:df" = "lan0"
+
+[disk-setup]
+# The OS goes on the 2.5-inch SSD only. The M.2 SSD stays blank: the restore_bench
+# role turns it into the `drill` thin pool. No local-lvm data pool on the OS disk
+# (maxvz = 0), so a restore can never fill the root filesystem's volume group.
+filesystem = "ext4"
+filter.ID_SERIAL = "Samsung_SSD_850_EVO_500GB_S2RANB0HA11603H"
+lvm.swapsize = 4
+lvm.maxroot = 96
+lvm.maxvz = 0
+
+[first-boot]
+# Rewrites /etc/network/interfaces before networking starts, so that no bridge
+# on the host has an uplink. If it cannot (an unexpected installer layout), the
+# installer's LAN-bridged vmbr0 stays, and the drill refuses to run until the
+# restore_bench playbook has written the layout itself.
+source = "from-iso"
+ordering = "before-network"
