@@ -170,6 +170,11 @@ auto-upgrade existing installs, so both targets coexist.
 
 ## Quick start
 
+The runbook of record for this layer is [`ADOPTION.md`](ADOPTION.md): numbered
+steps, a check beside each, and a receipt for the timed drill
+([#281](https://github.com/lentago/kalmia/issues/281)). Its status line says
+whether the drill has been run.
+
 **What you're about to do:** run one command against a fresh Linux box and get
 back a fully configured dev workstation — Docker, cloud tooling, your shell,
 editors, the works.
