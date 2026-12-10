@@ -1,0 +1,11 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Restore drill: restore, boot and probe one backed-up guest on an isolated bridge
+Documentation=https://github.com/lentago/kalmia/blob/main/docs/restore-bench.md
+Wants=network-online.target
+After=network-online.target pve-cluster.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/restore-bench-drill
+TimeoutStartSec=4h

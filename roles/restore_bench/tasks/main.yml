@@ -1,0 +1,286 @@
+---
+# ============================================================================
+# The restore bench (#449, docs/restore-bench.md). PUSH, like pve-host.yml:
+# the bench carries no Ansible. Order matters: the isolation (network) comes
+# before anything that could ever restore a guest.
+# ============================================================================
+
+# --- Refuse the wrong host ----------------------------------------------------
+- name: Read the cluster config
+  ansible.builtin.stat:
+    path: /etc/pve/corosync.conf
+  register: restore_bench_corosync
+
+- name: Refuse a host that is in a cluster
+  ansible.builtin.assert:
+    that: not restore_bench_corosync.stat.exists
+    fail_msg: >-
+      This host is a cluster member. The restore bench is a standalone node:
+      its drill destroys every guest it finds before each run.
+
+# --- Network: no bridge reaches the LAN ---------------------------------------
+- name: Write the bench network layout
+  ansible.builtin.template:
+    src: interfaces.j2
+    dest: /etc/network/interfaces
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload networking
+
+- name: Keep IP forwarding off
+  ansible.builtin.copy:
+    dest: /etc/sysctl.d/90-restore-bench.conf
+    content: |
+      # Managed by kalmia (roles/restore_bench, #449). Restored guests must not
+      # be routed anywhere; the drill also refuses to run if either is on.
+      net.ipv4.ip_forward = 0
+      net.ipv6.conf.all.forwarding = 0
+    owner: root
+    group: root
+    mode: "0644"
+  register: restore_bench_sysctl
+
+- name: Apply the sysctl settings
+  ansible.builtin.command: sysctl --system
+  when: restore_bench_sysctl.changed
+  changed_when: true
+
+- name: Apply the network layout now
+  ansible.builtin.meta: flush_handlers
+
+# --- Packages -----------------------------------------------------------------
+# No subscription: the enterprise repositories answer 401 and would fail every
+# apt update.
+- name: Point apt at the no-subscription repository
+  ansible.builtin.template:
+    src: apt.sources.j2
+    dest: "/etc/apt/sources.list.d/{{ item.file }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - { file: pve-enterprise.sources, uri: "https://enterprise.proxmox.com/debian/pve", component: pve-enterprise, enabled: false }
+    - { file: ceph.sources, uri: "https://enterprise.proxmox.com/debian/ceph-squid", component: enterprise, enabled: false }
+    - { file: pve-no-subscription.sources, uri: "http://download.proxmox.com/debian/pve", component: pve-no-subscription, enabled: true }
+  loop_control:
+    label: "{{ item.file }}"
+
+- name: Install the NUT client
+  ansible.builtin.apt:
+    name: nut-client
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+# --- The drill pool on the M.2 SSD --------------------------------------------
+- name: Resolve the drill disk
+  ansible.builtin.stat:
+    path: "{{ restore_bench_drill_disk }}"
+  register: restore_bench_disk
+
+- name: Require the drill disk
+  ansible.builtin.assert:
+    that: restore_bench_disk.stat.exists
+    fail_msg: "{{ restore_bench_drill_disk }} is missing"
+
+- name: Read the drill disk's volume group
+  ansible.builtin.command: pvs --noheadings -o vg_name {{ restore_bench_disk.stat.lnk_source }}
+  register: restore_bench_pv
+  changed_when: false
+  failed_when: false
+
+- name: Read what else is on the drill disk
+  ansible.builtin.command: lsblk -lnpo NAME,FSTYPE {{ restore_bench_disk.stat.lnk_source }}
+  register: restore_bench_disk_content
+  changed_when: false
+  when: restore_bench_pv.stdout | trim != restore_bench_drill_vg
+
+- name: Refuse to wipe the drill disk without the init flag
+  ansible.builtin.fail:
+    msg: >-
+      {{ restore_bench_drill_disk }} is not yet the {{ restore_bench_drill_vg }}
+      volume group. It holds: {{ restore_bench_disk_content.stdout_lines | join(' | ') }}.
+      Re-run with -e restore_bench_init_drill_disk=true to wipe it (once, on a
+      freshly installed bench).
+  when:
+    - restore_bench_pv.stdout | trim != restore_bench_drill_vg
+    - not restore_bench_init_drill_disk | bool
+
+- name: Wipe the drill disk (init only)
+  ansible.builtin.shell: |
+    set -euo pipefail
+    disk={{ restore_bench_disk.stat.lnk_source | quote }}
+    for part in $(lsblk -lnpo NAME "$disk" | tail -n +2); do wipefs -a "$part"; done
+    wipefs -a "$disk"
+  args:
+    executable: /bin/bash
+  when:
+    - restore_bench_pv.stdout | trim != restore_bench_drill_vg
+    - restore_bench_init_drill_disk | bool
+  changed_when: true
+
+- name: Create the drill volume group
+  community.general.lvg:
+    vg: "{{ restore_bench_drill_vg }}"
+    pvs: "{{ restore_bench_disk.stat.lnk_source }}"
+
+- name: Create the drill thin pool
+  community.general.lvol:
+    vg: "{{ restore_bench_drill_vg }}"
+    thinpool: "{{ restore_bench_drill_pool }}"
+    size: "{{ restore_bench_drill_size }}"
+    shrink: false
+
+- name: Read the PVE storage list
+  ansible.builtin.command: pvesm status --storage {{ restore_bench_storage }}
+  register: restore_bench_pvesm
+  changed_when: false
+  failed_when: false
+
+- name: Register the drill pool as PVE storage
+  ansible.builtin.command: >-
+    pvesm add lvmthin {{ restore_bench_storage }}
+    --vgname {{ restore_bench_drill_vg }} --thinpool {{ restore_bench_drill_pool }}
+    --content images,rootdir
+  when: restore_bench_pvesm.rc != 0
+  changed_when: true
+
+# --- neptune mounts -------------------------------------------------------------
+- name: Name the mount units
+  ansible.builtin.set_fact:
+    restore_bench_mount_units: >-
+      {{ restore_bench_mounts | map(attribute='name')
+         | map('regex_replace', '^', restore_bench_mount_unit_prefix)
+         | map('regex_replace', '$', '.mount') | list }}
+
+- name: Deploy the neptune mount units
+  ansible.builtin.template:
+    src: neptune.mount.j2
+    dest: "/etc/systemd/system/{{ restore_bench_mount_unit_prefix }}{{ item.name }}.mount"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ restore_bench_mounts }}"
+  loop_control:
+    label: "{{ item.name }} ({{ item.mode }})"
+  notify: Reload systemd
+
+- name: Flush handlers so systemd sees the mount units
+  ansible.builtin.meta: flush_handlers
+
+- name: Enable and start the neptune mounts
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    enabled: true
+    state: started
+  loop: "{{ restore_bench_mount_units }}"
+  ignore_errors: "{{ ansible_check_mode }}"
+
+# --- UPS: a NUT secondary of neptune's UPS --------------------------------------
+- name: Read the MONITOR line from a node on the same UPS
+  ansible.builtin.slurp:
+    src: /etc/nut/upsmon.conf
+  delegate_to: "{{ restore_bench_nut_peer }}"
+  register: restore_bench_peer_upsmon
+  no_log: true
+
+- name: Keep the peer's MONITOR line for this UPS
+  ansible.builtin.set_fact:
+    restore_bench_nut_monitor: >-
+      {{ (restore_bench_peer_upsmon.content | b64decode).splitlines()
+         | select('match', '^MONITOR ' ~ (restore_bench_ups | regex_escape) ~ ' ') | first | default('') }}
+  no_log: true
+
+- name: Require the MONITOR line
+  ansible.builtin.assert:
+    that: restore_bench_nut_monitor | length > 0
+    fail_msg: "{{ restore_bench_nut_peer }} has no MONITOR line for {{ restore_bench_ups }}"
+    quiet: true
+
+- name: Set NUT to network client
+  ansible.builtin.copy:
+    dest: /etc/nut/nut.conf
+    content: |
+      # Managed by kalmia (roles/restore_bench, #449).
+      MODE=netclient
+    owner: root
+    group: nut
+    mode: "0640"
+  notify: Restart nut-monitor
+
+- name: Deploy upsmon.conf
+  ansible.builtin.template:
+    src: upsmon.conf.j2
+    dest: /etc/nut/upsmon.conf
+    owner: root
+    group: nut
+    mode: "0640"
+  no_log: true
+  notify: Restart nut-monitor
+
+- name: Enable the NUT monitor
+  ansible.builtin.systemd_service:
+    name: nut-monitor
+    enabled: true
+    state: started
+  ignore_errors: "{{ ansible_check_mode }}"
+
+# --- The drill ----------------------------------------------------------------
+- name: Install pane (brasenia's viewport bus client, pinned)
+  ansible.builtin.get_url:
+    url: "https://raw.githubusercontent.com/lentago/brasenia/{{ restore_bench_pane_commit }}/bin/pane"
+    dest: /usr/local/bin/pane
+    checksum: "sha256:{{ restore_bench_pane_sha256 }}"
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Deploy restore-bench-drill
+  ansible.builtin.copy:
+    src: restore-bench-drill
+    dest: /usr/local/sbin/restore-bench-drill
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Create the drill's config and state directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - /etc/restore-bench
+    - /var/lib/restore-bench
+
+- name: Write the drill config
+  ansible.builtin.template:
+    src: config.json.j2
+    dest: /etc/restore-bench/config.json
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Deploy the drill service and timer
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - restore-bench-drill.service
+    - restore-bench-drill.timer
+  notify: Reload systemd
+
+- name: Flush handlers so systemd sees the drill units
+  ansible.builtin.meta: flush_handlers
+
+- name: Enable and start the drill timer
+  ansible.builtin.systemd_service:
+    name: restore-bench-drill.timer
+    enabled: true
+    state: started
+  ignore_errors: "{{ ansible_check_mode }}"

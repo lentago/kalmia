@@ -1,0 +1,19 @@
+# Managed by kalmia (kalmia#449): written on first boot by
+# forge/restore-bench/first-boot.sh. The restore bench's management address
+# sits on the NIC itself, and vmbr0, where restored guests attach, has no
+# ports and no address. No bridge on this host reaches the LAN.
+
+auto lo
+iface lo inet loopback
+
+auto {{ restore_bench_nic }}
+iface {{ restore_bench_nic }} inet static
+	address {{ restore_bench_address }}
+	gateway {{ restore_bench_gateway }}
+
+auto {{ restore_bench_bridge }}
+iface {{ restore_bench_bridge }} inet manual
+	bridge-ports none
+	bridge-stp off
+	bridge-fd 0
+	post-up echo 1 > /proc/sys/net/ipv6/conf/{{ restore_bench_bridge }}/disable_ipv6

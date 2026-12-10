@@ -1,0 +1,11 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Nightly restore drill (#449)
+
+[Timer]
+OnCalendar={{ restore_bench_on_calendar }}
+# A missed night is reported as stale, not caught up during the day.
+Persistent=false
+
+[Install]
+WantedBy=timers.target

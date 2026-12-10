@@ -1,0 +1,9 @@
+# {{ ansible_managed }}
+Types: deb
+URIs: {{ item.uri }}
+Suites: trixie
+Components: {{ item.component }}
+Signed-By: /usr/share/keyrings/proxmox-archive-keyring.gpg
+{% if not item.enabled %}
+Enabled: no
+{% endif %}

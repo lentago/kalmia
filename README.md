@@ -325,13 +325,14 @@ Bedrock Dedicated Server that LAN clients join as an added server, serving the
 world the pub.lan worlds page announces — see
 [`docs/minecraft-lan.md`](docs/minecraft-lan.md).
 
-The seventh is bare metal, in progress on
-[#449](https://github.com/lentago/kalmia/issues/449): the restore bench (the
-NUC at `192.168.139.8`, formerly the cluster node `pve`) is to restore one
-neptune backup a night onto a bridge with no uplink, boot it and record how
-long each step took. Its install media are here: `forge/restore-bench/` builds
-an automated-install ISO from a committed answer file. The playbook and the
-nightly drill follow. See [`docs/restore-bench.md`](docs/restore-bench.md).
+The seventh is bare metal
+([#449](https://github.com/lentago/kalmia/issues/449)): the restore bench (the
+NUC at `192.168.139.8`, formerly the cluster node `pve`) restores one neptune
+backup a night onto a bridge with no uplink, boots it and records how long each
+step took. `forge/restore-bench/` builds its automated-install ISO from a
+committed answer file, and `restore-bench.yml` + the `restore_bench` role
+configure the host and its nightly drill. See
+[`docs/restore-bench.md`](docs/restore-bench.md).
 
 The Terraform layer that declares these guests carries its own naming-debt
 footnote: kalmia's state backend migrated to `solidago-tfstate-*` keys

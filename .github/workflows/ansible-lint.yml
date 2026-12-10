@@ -42,6 +42,9 @@ jobs:
       - name: Claude footer, its settings merge and link patterns
         run: python3 tests/claude-footer.py
 
+      - name: Restore bench drill keeps restored guests isolated (kalmia#449)
+        run: python3 tests/restore-bench-drill.py
+
       - name: Syntax check
         run: ansible-playbook --syntax-check -i inventory/hosts.yml site.yml
 
