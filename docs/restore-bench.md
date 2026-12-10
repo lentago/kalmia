@@ -43,7 +43,10 @@ network: a VM is probed through its QEMU guest agent (a virtio serial channel)
 and a container through `pct exec`. Restored guest configs already say
 `bridge=vmbr0` and so land on the isolated bridge. The installer always
 bridges the NIC, so `first-boot.sh` rewrites `/etc/network/interfaces` on
-first boot, before networking starts. The layout never changes over SSH.
+first boot, before networking starts. Normally the layout never changes over
+SSH. If the hook failed, the playbook makes the same change over SSH: it reloads
+detached, behind a timer that restores the old file after four minutes unless
+the play reconnects and cancels it.
 
 ## Build the install ISO
 
@@ -145,7 +148,7 @@ ansible-playbook -i 192.168.139.8, -u root restore-bench.yml
 
 | Piece | What |
 |---|---|
-| `/etc/network/interfaces` | The same layout `first-boot.sh` writes, from `interfaces.j2`. A first run on a freshly installed box changes nothing; on the installer's layout it moves the address to `lan0` (the address stays on the same NIC, so the SSH session survives `ifreload -a`) |
+| `/etc/network/interfaces` | The same layout `first-boot.sh` writes, from `interfaces.j2`. A first run on a freshly installed box changes nothing; on the installer's layout it moves the address to `lan0`, reloading detached behind a four-minute rollback timer that the play cancels once it reconnects |
 | `/etc/sysctl.d/90-restore-bench.conf` | IPv4 and IPv6 forwarding off |
 | apt sources | The enterprise repositories disabled, `pve-no-subscription` enabled |
 | `drill` storage | VG `drill` on the M.2 SSD, thin pool `data` at 95% of it, registered as PVE `lvmthin` storage `drill` for images and container root disks. The play refuses to touch a disk that is not already the `drill` VG unless `restore_bench_init_drill_disk=true` |
@@ -173,7 +176,7 @@ is not caught up during the day: it shows as a stale receipt.
 2. **Pick.** The covered guests are the ones `backups.json` lists with `covered: true` and an archive. The last good list is cached. A cycle drills each of them once, least recently drilled first. 13 guests today, so a cycle is about two weeks.
 3. **Restore** the newest complete archive with `qmrestore`/`pct restore --storage drill --unique 1`, timed.
 4. **Sanitise** before first boot. It rewrites the restored config:
-   - removes `usbN`, `hostpciN`, `parallelN`, `virtiofsN`, `hookscript`, `args`, `affinity`, `startup` and `numaN` (VMs), and bind-mount `mpN`, `devN`, `lxc.mount.entry` and `hookscript` (containers);
+   - removes `usbN`, `hostpciN`, `parallelN`, `virtiofsN`, any `serialN` that is not a socket, `hookscript`, `args`, `affinity`, `startup`, `numaN` and `protection` (VMs), and bind-mount `mpN`, `devN`, every raw `lxc.*` key, `hookscript` and `protection` (containers);
    - drops `[PENDING]` and every other section, since a pending change would apply at start;
    - puts every `netN` on `vmbr0` without `tag`, `trunks` or `firewall`;
    - sets `onboot 0`, caps memory at 12 GiB (balloon off), and caps vCPUs at 4 (PVE refuses more than the host has).
@@ -184,7 +187,7 @@ is not caught up during the day: it shows as a stale receipt.
    | Class | Probe | Healthy when |
    |---|---|---|
    | `lxc` | `pct exec … systemctl is-system-running --wait` | `running` or `degraded` |
-   | `vm` | guest agent `ping`, then the same through `qm guest exec` | `running` or `degraded`; `agent` if guest-exec is refused (SELinux, policy) |
+   | `vm` | guest agent `ping`, then the same through `qm guest exec` | `running` or `degraded`; `agent` only when the guest's policy or SELinux refuses guest-exec. Any other probe failure, or no systemd state, fails the drill |
    | `haos` (VM 100) | guest agent `ping` and `get-osinfo` | `agent`. Checking that Core answers on :8123 is the next step on #449; it needs a host address on `vmbr0` from a non-LAN range, which the preflight then allows explicitly |
 
    `degraded` counts as booted. On a bridge with no uplink, units that need the network fail by design, so `degraded` cannot tell a bad restore from a missing network. The state reached is recorded.

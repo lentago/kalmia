@@ -39,6 +39,8 @@ net0: virtio=02:8B:4F:E2:7B:AF,bridge=vmbr0
 onboot: 1
 protection: 1
 scsi0: drill:vm-100-disk-1,size=32G
+serial0: socket
+serial1: /dev/ttyS1
 startup: order=1
 usb0: host=303a:831a
 usb1: host=303a:4001
@@ -72,6 +74,7 @@ onboot: 1
 rootfs: drill:vm-114-disk-0,size=8G
 dev0: /dev/net/tun
 lxc.mount.entry: /dev/kmsg dev/kmsg none defaults,bind,create=file
+lxc.cgroup2.devices.allow: c 189:* rwm
 unprivileged: 1
 """
 
@@ -94,6 +97,8 @@ class Sanitise(unittest.TestCase):
         self.assertNotIn("usb2", new)
         self.assertNotIn("startup", cfg)
         self.assertNotIn("protection", cfg)  # it would block the destroy (kalmia#388)
+        self.assertEqual(cfg["serial0"], "socket")  # a socket serial console stays
+        self.assertNotIn("serial1", cfg)  # a host serial device does not
         self.assertEqual(cfg["onboot"], "0")
         self.assertEqual(cfg["memory"], "8192")
         self.assertEqual(cfg["scsi0"], "drill:vm-100-disk-1,size=32G")
@@ -120,6 +125,7 @@ class Sanitise(unittest.TestCase):
         self.assertEqual(cfg["mp2"], "drill:vm-114-disk-1,mp=/data,size=8G")
         self.assertNotIn("dev0", cfg)
         self.assertNotIn("lxc.mount.entry", cfg)
+        self.assertNotIn("lxc.cgroup2.devices.allow", cfg)
         self.assertEqual(cfg["onboot"], "0")
         net = dict(drill.split_opts(cfg["net0"]))
         self.assertEqual(net["bridge"], BR)
@@ -140,6 +146,8 @@ class Sanitise(unittest.TestCase):
             ("lxc", "mp0: /mnt/x,mp=/y\n", "bind mount"),
             ("lxc", "onboot: 1\n", "onboot"),
             ("qemu", "protection: 1\n", "protection"),
+            ("qemu", "serial1: /dev/ttyS0\n", "host serial"),
+            ("lxc", "lxc.cgroup2.devices.allow: c 189:* rwm\n", "lxc.cgroup2.devices.allow"),
             ("lxc", "protection: 1\n", "protection"),
         ):
             problems = drill.check_config(kind, pairs(text), BR, MEM, CORES)

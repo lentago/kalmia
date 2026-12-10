@@ -51,13 +51,18 @@ ARCHIVE_RE = re.compile(
 GUEST_PORT_PREFIXES = ("tap", "veth", "fwpr", "fwln")
 
 # Config keys removed before first boot. qemu: host devices and anything that
-# reaches past the guest's own disks. lxc: host devices; bind mounts are
-# handled separately because volume mount points are the guest's own data.
+# reaches past the guest's own disks; a serial port is kept only as a socket.
+# lxc: host devices and every raw lxc.* key (cgroup device rules, mount
+# entries, idmaps); bind mounts are handled separately because volume mount
+# points are the guest's own data.
 QEMU_DROP = re.compile(
     r"^(usb\d+|hostpci\d+|parallel\d+|virtiofs\d+|numa\d+"
     r"|hookscript|args|affinity|onboot|startup|vcpus|balloon|protection)$"
 )
-LXC_DROP = re.compile(r"^(dev\d+|hookscript|onboot|startup|protection|lxc\.mount\.entry)$")
+LXC_DROP = re.compile(r"^(dev\d+|hookscript|onboot|startup|protection|lxc\..+)$")
+SERIAL_KEY = re.compile(r"^serial\d+$")
+# How qm guest exec reports a guest whose agent refuses guest-exec by policy.
+GUEST_EXEC_REFUSED = re.compile(r"has been disabled|not allowed|permission denied|access denied", re.I)
 NET_KEY = re.compile(r"^net\d+$")
 MP_KEY = re.compile(r"^mp\d+$")
 NET_DROP = ("tag", "trunks", "firewall")
@@ -156,6 +161,11 @@ def is_bind_mp(value):
     return split_opts(value)[0][0].startswith("/")
 
 
+def host_serial(kind, key, value):
+    """A qemu serial port wired to a host device rather than a socket."""
+    return kind == "qemu" and bool(SERIAL_KEY.match(key)) and value.strip() != "socket"
+
+
 def sanitise(kind, text, bridge, mem_cap, cores_cap):
     """Rewrite a restored config so it is safe to boot on the bench. Returns the
     new file text (main section only: [PENDING] and snapshot sections go, since a
@@ -169,6 +179,9 @@ def sanitise(kind, text, bridge, mem_cap, cores_cap):
             continue
         if kind == "lxc" and MP_KEY.match(key) and is_bind_mp(value):
             changes.append(f"removed bind mount {key}")
+            continue
+        if host_serial(kind, key, value):
+            changes.append(f"removed host serial {key}")
             continue
         if NET_KEY.match(key):
             opts = [(k, v) for k, v in split_opts(value) if k not in NET_DROP]
@@ -216,6 +229,8 @@ def check_config(kind, pairs, bridge, mem_cap, cores_cap):
             problems.append(f"{key} present")
         if kind == "lxc" and MP_KEY.match(key) and is_bind_mp(value):
             problems.append(f"bind mount {key} present")
+        if host_serial(kind, key, value):
+            problems.append(f"host serial {key} present")
         if NET_KEY.match(key):
             opts = dict(split_opts(value))
             if opts.get("bridge") != bridge:
@@ -502,15 +517,19 @@ def boot(cfg, vmid, kind, cls):
     try:
         res = json.loads(p.stdout)
     except ValueError:
-        return "agent"   # guest-exec refused (policy or SELinux): the agent answering is the probe
+        # Only a policy refusal falls back to the agent's answer; any other
+        # failure to run the probe fails it.
+        if GUEST_EXEC_REFUSED.search(f"{p.stdout}\n{p.stderr}"):
+            return "agent"
+        raise DrillFailed("probe", f"guest-exec failed (rc {p.returncode})") from None
     if not res.get("exited"):
         raise DrillFailed("probe", "systemd did not settle in time")
     state = probe_state(res.get("out-data"))
     if state in ("running", "degraded"):
         return state
-    if not state:
-        return "agent"
-    raise DrillFailed("probe", f"systemd state {state}")
+    if not state and GUEST_EXEC_REFUSED.search(res.get("err-data") or ""):
+        return "agent"   # SELinux let the exec run but not reach systemd
+    raise DrillFailed("probe", f"systemd state {state or 'empty'}")
 
 
 def drill(cfg, state, record, vmid_override=None, boot_it=True):
@@ -723,7 +742,10 @@ def release(cfg):
 
 
 def publish(cfg, state, record):
+    """Write the receipts. Returns False when the share could not take them:
+    the drill's result stands, but the run exits non-zero so the unit fails."""
     now = time.time()
+    written = True
     bench_pve = record.get("bench_pve")
     write_json(os.path.join(STATE_DIR, "state.json"), state)
     with open(os.path.join(STATE_DIR, "runs.jsonl"), "a", encoding="utf-8") as f:
@@ -740,12 +762,14 @@ def publish(cfg, state, record):
             f.write(monthly_summary(runs, month, bench_pve))
         os.replace(md + ".tmp", md)
     except OSError as exc:
-        log(f"status: {exc}")
+        log(f"RECEIPT NOT WRITTEN to {cfg['status_dir']}: {exc}")
+        written = False
     loki_push(cfg, record)
     if record["result"] == "fail":
         claim(cfg, record)
     else:
         release(cfg)
+    return written
 
 
 def main():
@@ -804,9 +828,9 @@ def main():
         }
         if covered:
             advance_cycle(state, covered, record["vmid"], time.time())
-    publish(cfg, state, record)
+    written = publish(cfg, state, record)
     log(f"drill {record['result']}: " + json.dumps(public(record), sort_keys=True))
-    return 0 if record["result"] == "pass" else 1
+    return 0 if record["result"] == "pass" and written else 1
 
 
 if __name__ == "__main__":

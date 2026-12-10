@@ -26,7 +26,49 @@
     owner: root
     group: root
     mode: "0644"
-  notify: Reload networking
+    backup: true
+  register: restore_bench_interfaces
+
+# The file changes only on a box still on the installer's layout, after a
+# failed first-boot hook. The address stays on the same NIC, but the bench has
+# no out-of-band console, so a timer restores the old file after four minutes
+# unless the play reconnects and cancels it. The reload runs detached, so the
+# SSH session dropping cannot interrupt it.
+- name: Apply a changed network layout behind a rollback timer
+  when:
+    - restore_bench_interfaces.changed
+    - not ansible_check_mode
+  block:
+    - name: Arm the network rollback
+      ansible.builtin.command: >-
+        systemd-run --collect --unit=restore-bench-net-rollback --on-active=240
+        /bin/sh -c "cp {{ restore_bench_interfaces.backup_file }} /etc/network/interfaces && ifreload -a"
+      changed_when: true
+
+    - name: Reload networking, detached from this session
+      ansible.builtin.command: >-
+        systemd-run --collect --unit=restore-bench-net-apply --on-active=2 /usr/sbin/ifreload -a
+      changed_when: true
+
+    - name: Wait for the bench to answer
+      ansible.builtin.wait_for_connection:
+        delay: 10
+        timeout: 120
+
+    # The old layout answers too (same NIC, same address), so reconnecting
+    # proves nothing: wait until the address is on the NIC itself.
+    - name: Wait until the new layout is live
+      ansible.builtin.command: ip -4 -br addr show {{ restore_bench_nic }}
+      register: restore_bench_nic_addr
+      until: (restore_bench_address | split('/') | first) ~ '/' in restore_bench_nic_addr.stdout
+      retries: 24
+      delay: 5
+      changed_when: false
+
+    - name: Cancel the network rollback
+      ansible.builtin.systemd_service:
+        name: restore-bench-net-rollback.timer
+        state: stopped
 
 - name: Keep IP forwarding off
   ansible.builtin.copy:
@@ -45,9 +87,6 @@
   ansible.builtin.command: sysctl --system
   when: restore_bench_sysctl.changed
   changed_when: true
-
-- name: Apply the network layout now
-  ansible.builtin.meta: flush_handlers
 
 # --- Packages -----------------------------------------------------------------
 # No subscription: the enterprise repositories answer 401 and would fail every
@@ -109,6 +148,25 @@
   register: restore_bench_disk_content
   changed_when: false
   check_mode: false
+  when: restore_bench_pv.stdout | trim != restore_bench_drill_vg
+
+- name: Read what is mounted from the drill disk
+  ansible.builtin.command: lsblk -nro MOUNTPOINTS {{ restore_bench_disk.stat.lnk_source }}
+  register: restore_bench_disk_mounts
+  changed_when: false
+  check_mode: false
+  when: restore_bench_pv.stdout | trim != restore_bench_drill_vg
+
+# The by-id pin should make this impossible; the wipe below is one-shot and
+# irreversible, so check anyway that the disk is not the system disk.
+- name: Refuse a drill disk that anything is mounted from
+  ansible.builtin.assert:
+    that: restore_bench_disk_mounts.stdout_lines | select | list | length == 0
+    fail_msg: >-
+      {{ restore_bench_drill_disk }} has mounted filesystems or swap
+      ({{ restore_bench_disk_mounts.stdout_lines | select | join(', ') }}):
+      it is not the drill disk. Nothing was wiped.
+    quiet: true
   when: restore_bench_pv.stdout | trim != restore_bench_drill_vg
 
 - name: Refuse to wipe the drill disk without the init flag
