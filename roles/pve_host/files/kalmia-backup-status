@@ -31,6 +31,18 @@ TASK_WINDOW_S = 7 * 86400
 NAS_STALE_S = 26 * 3600
 # The restore bench drills nightly, so the same bound means a night was missed.
 DRILL_STALE_S = 26 * 3600
+# The only drill fields published (docs/backup-status.md). The bench writes
+# no names, but pub.lan is LAN-readable, so the consumer enforces it too.
+DRILL_RUN_KEYS = (
+    "started_at", "finished_at", "vmid", "type", "class", "dump_time", "dump_age_hours",
+    "dump_size_bytes", "restore_minutes", "boot_minutes", "boot_state", "result", "stage",
+    "bench_pve",
+)
+DRILL_GUEST_KEYS = (
+    "vmid", "type", "class", "last_drill", "result", "stage", "dump_age_hours",
+    "restore_minutes", "boot_minutes", "boot_state",
+)
+DRILL_ROTATION_KEYS = ("cycle", "covered", "drilled", "started_at", "last_completed_at")
 
 
 def iso(ts):
@@ -70,6 +82,8 @@ def read_fragment(path, now, stale_s):
             frag = json.load(f)
     except (OSError, ValueError):
         return None
+    if not isinstance(frag, dict):
+        return None
     gen = frag.get("generated_at")
     try:
         age = now - datetime.datetime.strptime(gen, "%Y-%m-%dT%H:%M:%SZ").replace(
@@ -79,6 +93,28 @@ def read_fragment(path, now, stale_s):
         age = None
     frag["fragment_stale"] = age is None or age > stale_s
     return frag
+
+
+def pick(obj, keys):
+    return {k: obj.get(k) for k in keys} if isinstance(obj, dict) else None
+
+
+def read_drill(path, now):
+    """The restore bench's fragment, reduced to the documented fields, or None."""
+    frag = read_fragment(path, now, DRILL_STALE_S)
+    if frag is None:
+        return None
+    guests = frag.get("guests")
+    return {
+        "schema": frag.get("schema"),
+        "generated_at": frag.get("generated_at"),
+        "fragment_stale": frag["fragment_stale"],
+        "bench_pve": frag.get("bench_pve"),
+        "last_run": pick(frag.get("last_run"), DRILL_RUN_KEYS),
+        "guests": [pick(g, DRILL_GUEST_KEYS) for g in guests if isinstance(g, dict)]
+        if isinstance(guests, list) else [],
+        "rotation": pick(frag.get("rotation"), DRILL_ROTATION_KEYS),
+    }
 
 
 def read_nas(path, now):
@@ -160,9 +196,7 @@ def build(args, now):
         },
         "nas": read_nas(args.nas_fragment, now),
         # The restore bench's nightly drill (#449); None until its first run.
-        "restore_drill": (
-            read_fragment(args.drill_fragment, now, DRILL_STALE_S) if args.drill_fragment else None
-        ),
+        "restore_drill": read_drill(args.drill_fragment, now) if args.drill_fragment else None,
         # A second or off-site copy. None exists today; fill this in when one does.
         "offsite": None,
     }

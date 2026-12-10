@@ -11,7 +11,7 @@ kalmia owns producing it (kalmia#428); epigaea consumes it.
 | Where | What | Applied by |
 |---|---|---|
 | neptune | `kalmia-btrfs-scrub.timer` (monthly, #430) runs the scrub; `kalmia-nas-status.timer` (hourly) writes the btrfs scrub state of `/volume1` to `/volume1/lentago/status-src/nas.json` | `neptune.yml` → `neptune` role |
-| restore bench (.8) | `restore-bench-drill.timer` (nightly, #449) restores, boots and probes one covered guest and writes its receipt to `/volume1/lentago/status-src/restore-bench.json` | `restore-bench.yml` → `restore_bench` role; see [restore-bench.md](restore-bench.md) |
+| restore bench (.8) | `restore-bench-drill.timer` (nightly) restores, boots and probes one covered guest and writes its receipt to `/volume1/lentago/status-src/restore-bench.json` | `restore-bench.yml` → `restore_bench` role (#449, added in #453); see [restore-bench.md](restore-bench.md) |
 | pve4 | `kalmia-backup-status.timer` (hourly) reads the cluster API with `pvesh`, folds in the neptune and restore bench fragments and writes `web/status/backups.json` on the share | `pve-host.yml` → `pve_host` role (`pve_host_backup_status_nodes`) |
 
 The split exists because `pvesh` runs only on a PVE node and the scrub state
@@ -56,7 +56,7 @@ hostnames, addresses or secrets.
 | `nas.scrub.status` | `never`, `running`, `finished`, `aborted`, … as `btrfs scrub status` reports; `never` when no scrub has run |
 | `nas.scrub.last_run`, `duration_s` | Start time and length of the last scrub; null when `never` |
 | `nas.scrub.errors_found` | Sum of the errors the scrub reported; `0` for none, null when it never ran |
-| `restore_drill` | The restore bench's fragment (#449), or `null` before its first drill or when it cannot be read |
+| `restore_drill` | The restore bench's fragment (#449), or `null` before its first drill or when it cannot be read. The producer copies only the fields below; any other key in the fragment is dropped, so nothing the bench adds later reaches `pub.lan` without a change here |
 | `restore_drill.generated_at`, `fragment_stale` | When the bench wrote it, and `true` when that is more than 26 hours ago: the bench drills nightly, so a stale fragment means a drill did not run |
 | `restore_drill.bench_pve` | The bench's own Proxmox VE version, so a failure can be told apart from version skew with the nodes |
 | `restore_drill.last_run` | The latest drill: `started_at`, `finished_at`, `vmid`, `type`, `class` (`haos`, `vm` or `lxc`), `dump_time`, `dump_age_hours`, `dump_size_bytes`, `restore_minutes`, `boot_minutes`, `boot_state` (`running`, `degraded` or `agent`), `result` (`pass` or `fail`), `stage` (where it failed: `preflight`, `inventory`, `archive`, `restore`, `sanitise`, `start`, `probe` or `internal`; null on a pass) and `bench_pve`. `vmid` is null when the drill failed before picking a guest |
