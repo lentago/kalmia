@@ -77,7 +77,10 @@
         src: "{{ claude_transcripts_src }}/clients/claude-code/cc_transcripts/"
         dest: "{{ claude_transcripts_dest }}/cc_transcripts/"
         remote_src: true
-        mode: "0644"
+        # Symbolic, not "0644": copy applies mode to the destination directory
+        # itself too, and a 0644 package dir can't be traversed, so the import
+        # fails. X adds execute to directories only (files 0644, dirs 0755).
+        mode: "u=rwX,go=rX"
         directory_mode: "0755"
 
 # Only once per user: a host that already has cursors (a hand install via
