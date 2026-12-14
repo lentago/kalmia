@@ -18,7 +18,7 @@ $aws\
 $kubernetes\
 $docker_context\
 $cmd_duration
-)${custom.os}$hostname$directory\
+)$hostname${custom.os}$directory\
 $character"""
 
 [character]
@@ -95,7 +95,12 @@ disabled = true
 [username]
 disabled = true
 
+# --- Host badge: this host's name, upper-cased, on its own color -----------
+# Colors live in the shell role's prompt_host_badges; the name stays lowercase
+# on the system and only the display is upper-cased.
 [hostname]
 disabled = false
 ssh_only = false
-format = "[$hostname](bold dimmed green):"
+format = "[ $hostname ]($style) "
+style = "bold fg:{{ prompt_host_badge_text }} bg:{{ prompt_host_badges.get(ansible_hostname, prompt_host_badge_default) }}"
+aliases = { "{{ ansible_hostname }}" = "{{ ansible_hostname | upper }}" }

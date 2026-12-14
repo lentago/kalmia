@@ -6,6 +6,20 @@ github_default_owner: ""
 repos_dir: "{{ ansible_env.HOME }}/repos"
 github_org: ""
 
+# Prompt host badge: line 2 of the Starship prompt opens with the host's name,
+# upper-cased, on a filled pill in the host's own color, so the workstations
+# can't be mistaken for one another at a glance. The rest of the prompt is the
+# same on every host. Only the display is upper-cased (Starship's hostname
+# aliases); the hostname itself stays lowercase, as DNS labels and
+# `hostnamectl` expect. Colors stay off blue (a link and nothing else) and off
+# red (the error prompt). A host not listed here gets the grey default.
+prompt_host_badges:
+  driver: "#F08A24"     # orange: the ThinkPad laptop
+  xws: "#A970FF"        # violet: the dev-host VM (VM 102)
+  penguin: "#4CC38A"    # green: the disposable Chromebook env
+prompt_host_badge_default: "#8A8A8A"
+prompt_host_badge_text: "#1B1B1B"
+
 # standing: level and repo at a glance (kalmia#265). Each EM's pane background is
 # a dark tint of its repo's hue, and its border and status line a bright accent of
 # the same hue. The Director keeps the plain background and gets the brand gold.
