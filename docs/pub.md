@@ -246,7 +246,10 @@ is why they run here and not on LXC 118 (no NAS mount, by design).
   alone, and `ConditionPathExists=` skips the unit until the file exists.
   The role creates `/etc/brasenia/` (0700 root) and never writes the token;
   seed it as below. `pub_viewport_home_hide` lists entity ids to keep off the
-  pane. `pub_viewport_home_homework` (default `todo.homework`) names the
+  pane. `pub_viewport_home_lights` and `pub_viewport_home_blocks` name
+  switches as `ENTITY_ID=NAME`: a light is counted under Lights on, a block
+  shows on the Blocks card as Blocked or Allowed (brasenia#171).
+  `pub_viewport_home_homework` (default `todo.homework`) names the
   to-do list for the kid-facing homework pane; the producer also reads
   `signals/homework.jsonl` every 3 s and applies the Roku remote's ticks to
   that list with `todo.update_item`, its one Home Assistant write

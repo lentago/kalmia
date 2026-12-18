@@ -17,7 +17,7 @@ Environment=PYTHONDONTWRITEBYTECODE=1
 LoadCredential=ha-token:{{ pub_viewport_home_token_file }}
 WorkingDirectory={{ pub_brasenia_checkout }}/producers/home
 ExecStartPre=/usr/bin/mountpoint -q {{ pub_viewport_webroot }}
-ExecStart=/usr/bin/python3 -m home_producer --webroot {{ pub_viewport_webroot }} --ha-url {{ pub_viewport_home_ha_url }} --interval {{ pub_viewport_home_interval }}{{ (' --homework ' ~ pub_viewport_home_homework) if pub_viewport_home_homework else '' }}{{ pub_viewport_home_hide | map('regex_replace', '^', ' --hide ') | join('') }}
+ExecStart=/usr/bin/python3 -m home_producer --webroot {{ pub_viewport_webroot }} --ha-url {{ pub_viewport_home_ha_url }} --interval {{ pub_viewport_home_interval }}{{ (' --homework ' ~ pub_viewport_home_homework) if pub_viewport_home_homework else '' }}{{ pub_viewport_home_hide | map('regex_replace', '^', ' --hide ') | join('') }}{{ pub_viewport_home_lights | map('regex_replace', '^(.*)$', ' --light "\\1"') | join('') }}{{ pub_viewport_home_blocks | map('regex_replace', '^(.*)$', ' --block "\\1"') | join('') }}
 Restart=always
 RestartSec=10
 
