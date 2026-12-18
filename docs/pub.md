@@ -155,9 +155,13 @@ Google Drive folder. That routine is off, and nothing writes the folder now
   producer never sees a half-written file, and a malformed document leaves
   the previous one serving. Like the other publishers it skips cleanly
   (exit 0) when the web share is not mounted or the file isn't there yet.
+  A source whose folder is missing is different: that is the bullpen share
+  gone from pub, and it fails the unit, so a dropped mount shows up as a
+  failed unit and not as a wall quietly going stale.
 - **The file is not trusted.** Every bullpen job can write the share. The
-  script refuses a link or anything that isn't a regular file, and a file
-  over 1 MiB (`FAMILY_BRIEF_MAX_BYTES`), before the schema check. What
+  script opens the file once, refusing a link or anything that isn't a
+  regular file, and reads at most 1 MiB (`FAMILY_BRIEF_MAX_BYTES`) from it,
+  before the schema check. What
   it cannot check is whether the text is true: a job steered by a planted
   instruction could put a well-formed brief on the wall, as it could send one
   by email (claytonia ADR-0011, Consequences).

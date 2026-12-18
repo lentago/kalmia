@@ -85,10 +85,11 @@
   when: not pub_rclone_config.stat.exists
 
 # ---------------------------------------------------------------------------
-# Family Brief document (kalmia#163) — syncs latest.json from the routine's
-# Drive folder to http://pub.lan/family-brief/latest.json for brasenia's
-# family-brief producer. Uses the same root rclone remote as the Morning
-# Brief; this block writes no credential material either.
+# Family Brief document (kalmia#163, #471) — publishes the document the
+# Family Brief job writes on the bullpen share to
+# http://pub.lan/family-brief/latest.json for brasenia's family-brief
+# producer. Its Google Doc step uses the same root rclone remote as the
+# Morning Brief; this block writes no credential material either.
 # ---------------------------------------------------------------------------
 - name: Deploy the publish-family-brief script
   ansible.builtin.copy:

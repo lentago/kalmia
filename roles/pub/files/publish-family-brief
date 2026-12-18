@@ -28,7 +28,8 @@
 # Every bullpen job can write the share, so a file from it is trusted no more
 # than an upload: it must be a regular file, not a link, of at most
 # FAMILY_BRIEF_MAX_BYTES, and pass the check below before it replaces the
-# published copy.
+# published copy. A local source whose folder is missing fails the unit: that
+# is a dropped mount, and it must not pass for a morning with no brief.
 set -euo pipefail
 SRC="${FAMILY_BRIEF_SRC:?FAMILY_BRIEF_SRC must be set}"
 DEST="${FAMILY_BRIEF_DEST:-/srv/www/family-brief}"
@@ -40,22 +41,44 @@ STAGE=$(mktemp -d)
 trap 'rm -rf "$STAGE"' EXIT
 case "$SRC" in
 /*)
-    # A file on a local mount. No file yet (the job has not run, or the mount
-    # is missing) is a clean skip, like a Drive folder with no latest.json.
-    if [ -L "$SRC" ] || { [ -e "$SRC" ] && [ ! -f "$SRC" ]; }; then
-        echo "$SRC is not a regular file; keeping the published copy" >&2
+    # A file on a local mount. Its folder missing means the mount is gone:
+    # that fails the unit, so a dropped share shows up as a failed unit and
+    # not as a quiet skip while the wall goes stale. The folder there but no
+    # file yet (the job has not run) is a clean skip, like a Drive folder
+    # with no latest.json.
+    if [ ! -d "$(dirname "$SRC")" ]; then
+        echo "$(dirname "$SRC") is missing: is the bullpen share mounted?" >&2
         exit 1
     fi
-    if [ ! -f "$SRC" ]; then
+    # Open it once, refusing a link, and read at most the cap from that one
+    # descriptor: a file swapped between a check and the copy can then be
+    # neither followed nor oversized.
+    rc=0
+    python3 - "$SRC" "$STAGE/latest.json" "$MAX_BYTES" <<'PY' || rc=$?
+import os, stat, sys
+src, out, cap = sys.argv[1], sys.argv[2], int(sys.argv[3])
+try:
+    fd = os.open(src, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+except FileNotFoundError:
+    sys.exit(3)
+except OSError as err:
+    sys.exit("%s cannot be opened as a regular file (%s); keeping the published copy" % (src, err.strerror))
+if not stat.S_ISREG(os.fstat(fd).st_mode):
+    os.close(fd)
+    sys.exit("%s is not a regular file; keeping the published copy" % src)
+with os.fdopen(fd, "rb") as f:
+    data = f.read(cap + 1)
+if len(data) > cap:
+    sys.exit("%s is over the %d bytes allowed; keeping the published copy" % (src, cap))
+with open(out, "wb") as f:
+    f.write(data)
+PY
+    if [ "$rc" -eq 3 ]; then
         echo "no brief at $SRC yet; nothing to publish" >&2
         exit 0
-    fi
-    size=$(stat -c %s "$SRC")
-    if [ "$size" -gt "$MAX_BYTES" ]; then
-        echo "$SRC is $size bytes, over the $MAX_BYTES allowed; keeping the published copy" >&2
+    elif [ "$rc" -ne 0 ]; then
         exit 1
     fi
-    cp "$SRC" "$STAGE/latest.json"
     ;;
 *)
     # rclone exits 3 when the folder itself doesn't exist yet (nothing has
