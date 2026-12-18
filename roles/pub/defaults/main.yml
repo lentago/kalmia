@@ -102,6 +102,16 @@ pub_viewport_home_interval: 60
 pub_viewport_home_hide:
   - binary_sensor.z_wave_door_window_sensor
   - binary_sensor.z_wave_door_window_sensor_2
+# Switches the home pane names (brasenia#171, kalmia#467), as ENTITY_ID=NAME;
+# a switch has no device class that says what it means. Each light becomes a
+# --light (counted under Lights on while on), each block a --block (the Blocks
+# card: Blocked while on, Allowed while off). Needs brasenia#172 on pub first:
+# an older producer rejects the flags. Mirrors epigaea's Portrait dashboard.
+pub_viewport_home_lights:
+  - switch.back_porch=Back Porch
+pub_viewport_home_blocks:
+  - switch.office_firewalla_block_internet_for_kids_tvs=Kids TVs internet
+  - switch.office_firewalla_block_category_youtube_for_kids_tvs=Kids TVs YouTube
 # The Home Assistant to-do list for brasenia's homework pane (brasenia#155,
 # ADR-0025): a kid-facing checklist on the wall, ticked with the office Roku's
 # remote. Each tick is a pub-signals line in the `homework` namespace; the home
