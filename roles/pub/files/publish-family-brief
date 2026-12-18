@@ -1,14 +1,19 @@
 #!/usr/bin/env bash
-# Sync the Family Brief document from Google Drive to the pub.lan web root so
-# it serves at http://pub.lan/family-brief/latest.json (kalmia#163).
+# Publish the Family Brief document to the pub.lan web root so it serves at
+# http://pub.lan/family-brief/latest.json (kalmia#163).
 #
-# Drive side is written by the claude.ai "Family Brief" routine: the same JSON
-# it stores on its dashboard page, as a single latest.json replaced in place.
-# brasenia's family-brief producer (brasenia-family-brief.service) reads it and
-# keeps the family-today pane on the viewport bus. Config comes from the
-# environment (set by the systemd unit / EnvironmentFile):
+# The document is written each morning by the Family Brief job, a claytonia
+# scheduled job (claytonia ADR-0011): one JSON file, schema 1, renamed into
+# place on the bullpen share, which pub mounts read-only at /srv/claude-jobs
+# (kalmia#471). Until 2026-12-16 a claude.ai routine wrote it to a Google Drive
+# folder instead; that form of FAMILY_BRIEF_SRC still works.
+# brasenia's family-brief producer (brasenia-family-brief.service) reads the
+# published copy and keeps the family panes on the viewport bus. Config comes
+# from the environment (set by the systemd unit / EnvironmentFile):
 #
-#   FAMILY_BRIEF_SRC       rclone path of the Drive folder holding latest.json
+#   FAMILY_BRIEF_SRC       where the document comes from: a file on a local
+#                          mount (a path starting with /), or the rclone path
+#                          of a folder holding latest.json
 #   FAMILY_BRIEF_DEST      publish target on the mounted web share
 #   FAMILY_BRIEF_DOC_DEST  rclone path of the Google Doc (#186); empty: no Doc
 #   BRASENIA_CHECKOUT      the brasenia checkout that renders the Doc
@@ -16,36 +21,87 @@
 #
 # Like publish-morning-brief, this is credential-free (the rclone remote lives
 # only in /root/.config/rclone/rclone.conf) and skips cleanly when the web
-# share is not mounted. rclone copies into a local staging directory first, so
-# the share only ever sees a complete file: cp to latest.json.tmp, then mv into
-# place. The producer must never read a half-written document.
+# share is not mounted. The source is copied into a local staging directory
+# first, so the share only ever sees a complete file: cp to latest.json.tmp,
+# then mv into place. The producer must never read a half-written document.
+#
+# Every bullpen job can write the share, so a file from it is trusted no more
+# than an upload: it must be a regular file, not a link, of at most
+# FAMILY_BRIEF_MAX_BYTES, and pass the check below before it replaces the
+# published copy. A local source whose folder is missing fails the unit: that
+# is a dropped mount, and it must not pass for a morning with no brief.
 set -euo pipefail
 SRC="${FAMILY_BRIEF_SRC:?FAMILY_BRIEF_SRC must be set}"
 DEST="${FAMILY_BRIEF_DEST:-/srv/www/family-brief}"
+MAX_BYTES="${FAMILY_BRIEF_MAX_BYTES:-1048576}"
 
 mountpoint -q /srv/www || { echo "web share not mounted; skipping" >&2; exit 0; }
 
 STAGE=$(mktemp -d)
 trap 'rm -rf "$STAGE"' EXIT
-# rclone exits 3 when the folder itself doesn't exist yet (the routine hasn't
-# written its first copy); treat that like a folder with no latest.json. Any
-# other rclone failure still fails the unit.
-rc=0
-rclone copy "$SRC" "$STAGE" --include "latest.json" --timeout 60s || rc=$?
-if [ "$rc" -eq 3 ]; then
-    echo "$SRC does not exist yet; nothing to publish" >&2
-    exit 0
-elif [ "$rc" -ne 0 ]; then
-    exit "$rc"
-fi
+case "$SRC" in
+/*)
+    # A file on a local mount. Its folder missing means the mount is gone:
+    # that fails the unit, so a dropped share shows up as a failed unit and
+    # not as a quiet skip while the wall goes stale. The folder there but no
+    # file yet (the job has not run) is a clean skip, like a Drive folder
+    # with no latest.json.
+    if [ ! -d "$(dirname "$SRC")" ]; then
+        echo "$(dirname "$SRC") is missing: is the bullpen share mounted?" >&2
+        exit 1
+    fi
+    # Open it once, refusing a link, and read at most the cap from that one
+    # descriptor: a file swapped between a check and the copy can then be
+    # neither followed nor oversized.
+    rc=0
+    python3 - "$SRC" "$STAGE/latest.json" "$MAX_BYTES" <<'PY' || rc=$?
+import os, stat, sys
+src, out, cap = sys.argv[1], sys.argv[2], int(sys.argv[3])
+try:
+    fd = os.open(src, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+except FileNotFoundError:
+    sys.exit(3)
+except OSError as err:
+    sys.exit("%s cannot be opened as a regular file (%s); keeping the published copy" % (src, err.strerror))
+if not stat.S_ISREG(os.fstat(fd).st_mode):
+    os.close(fd)
+    sys.exit("%s is not a regular file; keeping the published copy" % src)
+with os.fdopen(fd, "rb") as f:
+    data = f.read(cap + 1)
+if len(data) > cap:
+    sys.exit("%s is over the %d bytes allowed; keeping the published copy" % (src, cap))
+with open(out, "wb") as f:
+    f.write(data)
+PY
+    if [ "$rc" -eq 3 ]; then
+        echo "no brief at $SRC yet; nothing to publish" >&2
+        exit 0
+    elif [ "$rc" -ne 0 ]; then
+        exit 1
+    fi
+    ;;
+*)
+    # rclone exits 3 when the folder itself doesn't exist yet (nothing has
+    # written its first copy); treat that like a folder with no latest.json.
+    # Any other rclone failure still fails the unit.
+    rc=0
+    rclone copy "$SRC" "$STAGE" --include "latest.json" --timeout 60s || rc=$?
+    if [ "$rc" -eq 3 ]; then
+        echo "$SRC does not exist yet; nothing to publish" >&2
+        exit 0
+    elif [ "$rc" -ne 0 ]; then
+        exit "$rc"
+    fi
 
-if [ ! -f "$STAGE/latest.json" ]; then
-    echo "no latest.json in $SRC yet; nothing to publish" >&2
-    exit 0
-fi
+    if [ ! -f "$STAGE/latest.json" ]; then
+        echo "no latest.json in $SRC yet; nothing to publish" >&2
+        exit 0
+    fi
+    ;;
+esac
 
-# A truncated or malformed upload stays off the share; the previous document
-# keeps serving until the routine writes a good one. The check is the one the
+# A truncated or malformed document stays off the share; the previous one
+# keeps serving until the job writes a good one. The check is the one the
 # producer applies before drawing the pane: a JSON object with schema 1 and a
 # YYYY-MM-DD date. Anything the producer would reject never replaces a good copy.
 if ! python3 - "$STAGE/latest.json" <<'PY' 2>/dev/null
