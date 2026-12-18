@@ -98,10 +98,13 @@ pub_viewport_home_token_file: /etc/brasenia/ha-token
 pub_viewport_home_interval: 60
 # Entity ids kept off the home pane (each becomes a --hide): the kids'
 # bedroom doors, usually open. The dead ZHA sensors that were on the same
-# doors were removed from Home Assistant on 2026-12-09 (epigaea#687).
+# doors were removed from Home Assistant on 2026-12-09 (epigaea#687). Also
+# Blink's camera arming, which Home Assistant lists as an alarm panel: the
+# house alarm is the Konnected panel alone (#469).
 pub_viewport_home_hide:
   - binary_sensor.z_wave_door_window_sensor
   - binary_sensor.z_wave_door_window_sensor_2
+  - alarm_control_panel.blink_home
 # Switches the home pane names (brasenia#171, kalmia#467), as ENTITY_ID=NAME;
 # a switch has no device class that says what it means. Each light becomes a
 # --light (counted under Lights on while on), each block a --block (the Blocks
