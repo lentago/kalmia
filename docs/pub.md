@@ -129,39 +129,51 @@ ADR-0010](https://github.com/lentago/brasenia/blob/main/docs/adr/0010-roku-is-th
 The role now removes the publisher's units, script and env file and the
 published `/srv/www/cast`.
 
-## Family Brief document (#163)
+## Family Brief document (#163, #471)
 
-pub also publishes the claude.ai "Family Brief" routine's document for the wall
-display. Once the routine gains its STEP 5b (not added yet), it writes the
-JSON it stores on its dashboard page, byte for byte, as a single `latest.json`
-in a Drive folder, replacing the old copy. Until then the folder doesn't exist
-and the publisher skips. pub syncs that file to `/srv/www/family-brief/`, so it serves at
+pub also publishes the Family Brief's document for the wall display. The
+Family Brief is a claytonia scheduled job (claytonia ADR-0011) that runs at
+about 06:47 `America/New_York` every day. Besides the email, it writes the
+day's brief as one JSON file (schema 1) on the bullpen share,
+`sources/family_brief.json`, renamed into place so it is never half written.
+pub sees that file through its read-only mount of the share (`mp1`, below) and
+copies it to `/srv/www/family-brief/`, so it serves at
 **`http://pub.lan/family-brief/latest.json`**, and brasenia's family-brief
-producer turns it into the `family-today` pane (see the viewport runtime
-below; the producer lands with
-[brasenia#48](https://github.com/lentago/brasenia/pull/48)). No Caddy change is involved; the existing `file_server` on `/srv/www`
-serves the path.
+producer turns it into the `family-today` and `family-week` panes (see the
+viewport runtime below). No Caddy change is involved; the existing
+`file_server` on `/srv/www` serves the path.
 
-- `/usr/local/bin/publish-family-brief` runs `rclone copy` of `latest.json`
-  from `pub_family_brief_src` into a local staging directory, checks it the
-  way the producer does (a JSON object with `schema` 1 and a `YYYY-MM-DD`
-  `date`), then copies it to `latest.json.tmp` on the share and `mv`s
-  it into place, the same swap `publish-morning-brief` uses for `index.html`.
-  The producer never sees a half-written file, and a malformed upload leaves
-  the previous document serving. Like the other publishers it skips cleanly
-  (exit 0) when the share is not mounted, the Drive folder doesn't exist, or
-  the folder has no `latest.json` yet.
+Until 2026-12-16 a claude.ai routine delivered the same document through a
+Google Drive folder. That routine is off, and nothing writes the folder now
+(#471).
+
+- `/usr/local/bin/publish-family-brief` copies the file named by
+  `pub_family_brief_src` into a local staging directory, checks it the way the
+  producer does (a JSON object with `schema` 1 and a `YYYY-MM-DD` `date`),
+  then copies it to `latest.json.tmp` on the web share and `mv`s it into
+  place, the same swap `publish-morning-brief` uses for `index.html`. The
+  producer never sees a half-written file, and a malformed document leaves
+  the previous one serving. Like the other publishers it skips cleanly
+  (exit 0) when the web share is not mounted or the file isn't there yet.
+- **The file is not trusted.** Every bullpen job can write the share. The
+  script refuses a link or anything that isn't a regular file, and a file
+  over 1 MiB (`FAMILY_BRIEF_MAX_BYTES`), before the schema check. What
+  it cannot check is whether the text is true: a job steered by a planted
+  instruction could put a well-formed brief on the wall, as it could send one
+  by email (claytonia ADR-0011, Consequences).
 - `publish-family-brief.service` (oneshot) + its `.timer` run every 15
-  minutes from 06:00 to 09:45 `America/New_York`, every day
-  (`pub_family_brief_timer_oncalendar`). The routine runs at about 06:47,
-  weekends included, which the weekday Morning Brief timer would miss.
+  minutes, every day (`pub_family_brief_timer_oncalendar`), so a late or
+  repeated run of the job reaches the wall whatever the hour.
 - Config is `/etc/default/publish-family-brief` (source + dest), rendered from
-  role defaults. It uses the same root `[Google Drive]` rclone remote as the
-  Morning Brief, so there is no second secret to seed.
-- **The folder name is a pair.** `pub_family_brief_src` is
-  `Google Drive:Hobbies/Claude-Code/family-brief`, next to the Morning Brief's
-  folder (confirmed 2026-10-26). STEP 5b must write to the same folder; change
-  both together.
+  role defaults. The Google Doc step below uses the same root
+  `[Google Drive]` rclone remote as the Morning Brief, so there is no second
+  secret to seed.
+- **The file name is a pair.** `pub_family_brief_src` is
+  `/srv/claude-jobs/sources/family_brief.json`; the job writes the same file
+  as `/srv/jobs/sources/family_brief.json` (cpitzi/personal-matters,
+  `tools/family-brief/publish_feed.py`). Change both together. A source that
+  doesn't start with `/` is read as the rclone path of a folder holding
+  `latest.json`, the form the Drive folder used.
   Toggle: `pub_family_brief_enabled`.
 
 Check, after the morning run:

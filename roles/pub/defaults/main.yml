@@ -21,20 +21,27 @@ pub_rclone_config_path: "{{ pub_rclone_config_dir }}/rclone.conf"
 # clock runs UTC — the explicit zone suffix is load-bearing.
 pub_timer_oncalendar: "Mon..Fri *-*-* 08..11:04/15:00 America/New_York"
 
-# --- Family Brief document (kalmia#163) --------------------------------------
-# Syncs latest.json, written by the claude.ai "Family Brief" routine, from
-# Drive to http://pub.lan/family-brief/latest.json, where brasenia's
-# family-brief producer reads it. Same root rclone remote as the Morning Brief.
+# --- Family Brief document (kalmia#163, #471) --------------------------------
+# Publishes the Family Brief document to
+# http://pub.lan/family-brief/latest.json, where brasenia's family-brief
+# producer reads it. The Family Brief job (a claytonia scheduled job) writes it
+# each morning on the bullpen share.
 pub_family_brief_enabled: true
 pub_family_brief_script_path: /usr/local/bin/publish-family-brief
-# Folder confirmed by Chris 2026-10-26, next to the Morning Brief's folder. The
-# Family Brief routine's STEP 5b writes here; change both together.
-pub_family_brief_src: "Google Drive:Hobbies/Claude-Code/family-brief"
+# The file the job writes, seen through the read-only bullpen-share mount
+# (pub_viewport_fleet_jobs, mp1). The job's prompt names the same file as
+# /srv/jobs/sources/family_brief.json (cpitzi/personal-matters,
+# tools/family-brief/publish_feed.py); change both together. A value not
+# starting with / is read as the rclone path of a folder holding latest.json,
+# which is how the claude.ai routine delivered it until 2026-12-16
+# ("Google Drive:Hobbies/Claude-Code/family-brief").
+pub_family_brief_src: "{{ pub_viewport_fleet_jobs }}/sources/family_brief.json"
 pub_family_brief_dest: /srv/www/family-brief
-# Every day, weekends included, 06:00-09:45 America/New_York every 15 minutes:
-# the routine runs at about 06:47, and the window leaves room for a late run.
-# The container clock runs UTC, so the explicit zone suffix is load-bearing.
-pub_family_brief_timer_oncalendar: "*-*-* 06..09:00/15:00 America/New_York"
+# Every 15 minutes, every day. The job runs at about 06:47 America/New_York,
+# but a late or repeated run can land at any hour, and reading a local file
+# costs nothing. The container clock runs UTC, so the explicit zone suffix is
+# load-bearing.
+pub_family_brief_timer_oncalendar: "*-*-* *:00/15:00 America/New_York"
 # The brief as a Google Doc (#186, brasenia#90), for reading on a phone away
 # from home. When a new latest.json is published, the script renders
 # brasenia's document rendition as the viewport user and imports it to this
