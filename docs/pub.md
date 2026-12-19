@@ -223,13 +223,14 @@ holds a Drive credential, root's rclone remote, so pub does the Drive side.
 The maintainer chose this on 2026-12-18 over a Drive credential on the
 workers.
 
-- `/usr/local/bin/photo-inbox-mirror` lists the Drive folder, copies photos
-  it has not seen yet into `/srv/photo-inbox/new/`, and records them in
+- `/usr/local/bin/photo-inbox-mirror` lists the Drive folder, downloads
+  photos it has not seen yet to pub's own disk, writes each into
+  `/srv/photo-inbox/new/`, and records them in
   `/var/lib/photo-inbox-mirror/seen`. The job reads that folder (as
   `/srv/jobs/sources/photo-inbox/new/`) and deletes each photo once it has
   dealt with it. A deleted photo is not copied again.
 - It copies images only (`.jpg`, `.jpeg`, `.png`, `.webp`), at most 60 a
-  run, each under 40 MiB. A video, an odd name or an oversized file is passed
+  run and 400 MiB a run, each under 40 MiB. A video, an odd name or an oversized file is passed
   over once and not looked at again. A photo nobody dealt with leaves the
   share after 7 days. The original always stays in Drive.
 - **Copy requests.** The job may leave `requests/<name>.json` holding
@@ -238,7 +239,9 @@ workers.
   request to `requests/done/`. A request is refused, and moved to
   `requests/refused/` with a reason, unless the photo is one the mirror has
   seen in the source folder and the key is in the targets file. A request
-  names no path and no Drive id. At most 20 are carried out a run.
+  names no path and no Drive id. At most 20 are carried out a run. A copy
+  that fails is tried again on the next run, and refused once the request is
+  a day old.
 - **Nothing in Drive is moved, changed or deleted.** The source folder is
   only read, and a request makes a copy.
 - `photo-inbox-mirror.service` (oneshot) + its `.timer` run every 10
@@ -252,6 +255,14 @@ job can read the photos waiting in `new/`, and any job can leave a request.
 A request can only copy a photo already in the inbox folder into one of the
 folders in the targets file. The share holds photos only between a sync and
 the next filing run, 7 days at most.
+
+The script runs as root and the share is writable by every job, so it trusts
+nothing there to be what its name says. It opens each folder without
+following a link, reaches every file through that opened folder, and has
+rclone download to pub's own disk instead of the share. A link or a file
+planted where one of its folders belongs fails the unit ("is not a plain
+folder") and is never followed, so a job cannot aim the script's writes or
+its pruning at another path on pub.
 
 **The share mount (manual, once).** Like `mp1`, a bind mount is root@pam-only.
 `terraform/containers.tf` declares it and ignores `mount_point`. Make the
@@ -286,8 +297,11 @@ would put the whole camera roll on the share. Seed it:
 ```bash
 set -a; . /etc/default/photo-inbox-mirror; set +a
 photo-inbox-mirror --seed                              # everything there now is seen
-photo-inbox-mirror --seed --before 2026-12-17T20:00:00-05:00   # or: only photos taken before then
+photo-inbox-mirror --seed --before 2026-12-17T20:00:00-05:00   # or: only files modified before then
 ```
+
+`--before` compares each file's modified time in Drive. A phone upload keeps
+the photo's own time there, so in practice it is when the photo was taken.
 
 Check it:
 

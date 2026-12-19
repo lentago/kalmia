@@ -118,7 +118,9 @@ class Mirror(unittest.TestCase):
         os.unlink(os.path.join(self.dest, "new", "20261218_135204.jpg"))
         self.run_mirror()
         self.assertEqual(self.new(), [])
-        self.assertFalse(os.listdir(os.path.join(self.dest, ".incoming")))
+        # rclone stages on pub's own disk, and nothing is left behind there or on the share.
+        self.assertFalse(os.path.exists(os.path.join(self.state, "incoming")))
+        self.assertEqual(sorted(os.listdir(self.dest)), ["new", "requests"])
 
     def test_seed_before_leaves_newer_photos_to_hand_over(self):
         self.photo("20261210_090000.jpg", 10)
@@ -154,6 +156,63 @@ class Mirror(unittest.TestCase):
         self.assertIn("1 waiting for the next run", r.stdout)
         self.run_mirror(PHOTO_INBOX_MAX_NEW="3")
         self.assertEqual(len(self.new()), 4)
+
+    def test_a_run_stops_at_its_byte_budget_but_always_takes_one(self):
+        self.run_mirror("--seed")
+        for day in (15, 16, 17):
+            self.photo("202612%d_090000.jpg" % day, day, size=60)
+        self.run_mirror(PHOTO_INBOX_MAX_RUN_BYTES="130")
+        self.assertEqual(self.new(), ["20261215_090000.jpg", "20261216_090000.jpg"])
+        self.run_mirror(PHOTO_INBOX_MAX_RUN_BYTES="10")
+        self.assertEqual(len(self.new()), 3)
+
+    def test_a_link_planted_on_the_share_is_never_followed(self):
+        # Every bullpen job can write the share, and the mirror runs as root.
+        victim = os.path.join(self.tmp.name, "victim")
+        os.makedirs(victim)
+        old = os.path.join(victim, "keep.conf")
+        with open(old, "w") as f:
+            f.write("keep")
+        os.utime(old, (time.time() - 90 * 86400,) * 2)
+        self.run_mirror("--seed")
+        self.photo("20261218_135204.jpg", 18)
+        for planted in ("new", "requests", os.path.join("requests", "done"), os.path.join("requests", "refused")):
+            with self.subTest(planted):
+                path = os.path.join(self.dest, planted)
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                if os.path.isdir(path) and not os.path.islink(path):
+                    os.rmdir(path)
+                os.symlink(victim, path)
+                r = self.run_mirror()
+                self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+                self.assertIn("is not a plain folder", r.stdout)
+                self.assertEqual(os.listdir(victim), ["keep.conf"])
+                os.unlink(path)
+        # With the links gone the photo is handed over as usual.
+        self.assertEqual(self.run_mirror().returncode, 0)
+        self.assertEqual(self.new(), ["20261218_135204.jpg"])
+
+    def test_a_file_where_a_folder_belongs_fails_the_run(self):
+        self.run_mirror("--seed")
+        self.photo("20261218_135204.jpg", 18)
+        with open(os.path.join(self.dest, "new"), "w") as f:
+            f.write("not a folder")
+        r = self.run_mirror()
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("is not a plain folder", r.stdout)
+
+    def test_a_planted_partial_name_is_replaced_not_followed(self):
+        victim = os.path.join(self.tmp.name, "victim.txt")
+        with open(victim, "w") as f:
+            f.write("keep")
+        self.run_mirror("--seed")
+        self.photo("20261218_135204.jpg", 18)
+        os.makedirs(os.path.join(self.dest, "new"))
+        os.symlink(victim, os.path.join(self.dest, "new", ".20261218_135204.jpg.partial"))
+        self.assertEqual(self.run_mirror().returncode, 0)
+        self.assertEqual(self.new(), ["20261218_135204.jpg"])
+        with open(victim) as f:
+            self.assertEqual(f.read(), "keep")
 
     def test_a_failed_copy_is_tried_again(self):
         self.run_mirror("--seed")
@@ -249,6 +308,18 @@ class Mirror(unittest.TestCase):
         r = self.run_mirror(PHOTO_INBOX_MAX_REQUESTS="2")
         self.assertIn("2 copied, 0 refused, 1 left", r.stdout)
         self.assertEqual(os.listdir(self.kid), ["20261218_135204.jpg"])
+
+    def test_a_copy_that_keeps_failing_is_given_up_after_a_day(self):
+        self.run_mirror("--seed")
+        self.photo("20261218_135204.jpg", 18)
+        self.run_mirror()
+        self.request("a.json", {"file": "20261218_135204.jpg", "to": "kid/visit-notes"})
+        self.assertEqual(self.run_mirror(FAKE_RCLONE_FAIL="copy").returncode, 1)
+        self.assertTrue(os.path.exists(os.path.join(self.dest, "requests", "a.json")))
+        os.utime(os.path.join(self.dest, "requests", "a.json"), (time.time() - 25 * 3600,) * 2)
+        self.assertEqual(self.run_mirror(FAKE_RCLONE_FAIL="copy").returncode, 1)
+        self.assertEqual(self.result("refused", "a.json")["reason"], "the copy kept failing for a day")
+        self.assertFalse(os.path.exists(os.path.join(self.dest, "requests", "a.json")))
 
     def test_no_source_is_a_setup_error(self):
         self.assertEqual(self.run_mirror(PHOTO_INBOX_SRC="").returncode, 2)
