@@ -248,6 +248,12 @@ workers.
   a day old.
 - **Nothing in Drive is moved, changed or deleted.** The source folder is
   only read, and a request makes a copy.
+- **Heartbeat.** Every run that reaches the share ends by writing
+  `status.json` there: `{"at": "<UTC time>", "ok": true|false}`. The filing
+  job starts only when a photo is waiting, so it cannot notice that photos
+  have stopped arriving. The Family Brief job reads this file each morning
+  and says so when it is more than a day old or not ok. A run that is not
+  seeded or not mounted writes nothing, so the file goes stale.
 - `photo-inbox-mirror.service` (oneshot) + its `.timer` run every 10
   minutes. The filing job's own schedule fires only when a photo is waiting
   (claytonia#265).

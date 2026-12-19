@@ -123,7 +123,7 @@ class Mirror(unittest.TestCase):
         self.assertEqual(self.new(), [])
         # rclone stages on pub's own disk, and nothing is left behind there or on the share.
         self.assertFalse(os.path.exists(os.path.join(self.state, "incoming")))
-        self.assertEqual(sorted(os.listdir(self.dest)), ["new", "requests"])
+        self.assertEqual(sorted(os.listdir(self.dest)), ["new", "requests", "status.json"])
 
     def test_seed_before_leaves_newer_photos_to_hand_over(self):
         self.photo("20261210_090000.jpg", 10)
@@ -263,6 +263,26 @@ class Mirror(unittest.TestCase):
         self.assertEqual(r.returncode, 1)
         self.assertIn("cannot list the source folder", r.stdout)
         self.assertEqual(self.new(), [])
+
+    def test_every_run_that_reaches_the_share_leaves_its_status(self):
+        def status():
+            with open(os.path.join(self.dest, "status.json")) as f:
+                return json.load(f)
+        self.run_mirror()                       # not seeded: it never reaches the share
+        self.assertFalse(os.path.exists(os.path.join(self.dest, "status.json")))
+        self.run_mirror("--seed")
+        self.run_mirror()
+        self.assertTrue(status()["ok"])
+        self.assertRegex(status()["at"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
+        self.run_mirror(FAKE_RCLONE_FAIL="lsjson")
+        self.assertFalse(status()["ok"])
+        os.unlink(os.path.join(self.dest, "status.json"))
+        os.symlink(self.targets, os.path.join(self.dest, "status.json"))
+        self.run_mirror()                       # a link planted at its name is replaced, not followed
+        self.assertTrue(status()["ok"])
+        self.assertFalse(os.path.islink(os.path.join(self.dest, "status.json")))
+        with open(self.targets) as f:
+            self.assertIn("kid/visit-notes=", f.read())
 
     def test_an_unattached_share_copies_nothing(self):
         self.run_mirror("--seed")

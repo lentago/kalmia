@@ -21,6 +21,12 @@ job reads <dest>/new/, deletes each photo when it has dealt with it, and may
 ask for one to be copied into a named Drive folder by leaving
 <dest>/requests/<any name>.json holding {"file": "<photo name>", "to": "<key>"}.
 
+Every run that reaches the share ends by writing <dest>/status.json,
+{"at": "<UTC time>", "ok": true|false}. The filing job only starts when a
+photo is waiting, so it cannot notice that photos have stopped arriving. A
+reader of this file can: a time more than a day old means the mirror is not
+running, or is not seeded or not mounted.
+
 What bounds it:
 - The source folder is only ever read. Nothing in Drive is moved, renamed,
   changed or deleted; a request makes a copy.
@@ -93,6 +99,19 @@ def open_dir(name, parent=None):
         except OSError as e:
             # ELOOP for a link, ENOTDIR for a file where a folder belongs.
             raise Planted("%s on the share is not a plain folder (%s)" % (name, e.strerror))
+
+
+def put_text(folder, name, text):
+    """Write text into an opened folder as name, whole or not at all."""
+    tmp = "." + name + ".tmp"
+    try:
+        os.unlink(tmp, dir_fd=folder)
+    except FileNotFoundError:
+        pass
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o660, dir_fd=folder)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(text)
+    os.rename(tmp, name, src_dir_fd=folder, dst_dir_fd=folder)
 
 
 def put(folder, name, data_path):
@@ -368,15 +387,7 @@ def requests(cfg, seen, dest):
                 result.update(result="refused", reason=reason)
                 where = refused
                 turned_down += 1
-            tmp = "." + name + ".tmp"
-            try:
-                os.unlink(tmp, dir_fd=where)
-            except FileNotFoundError:
-                pass
-            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o660, dir_fd=where)
-            with os.fdopen(fd, "w", encoding="utf-8") as f:
-                json.dump(result, f)
-            os.rename(tmp, name, src_dir_fd=where, dst_dir_fd=where)
+            put_text(where, name, json.dumps(result))
             try:
                 st = os.lstat(name, dir_fd=folder)
                 if stat.S_ISDIR(st.st_mode):
@@ -476,6 +487,12 @@ def main(argv):
         log("%s. Nothing was done through it; remove it from the share." % e)
         ok = False
     finally:
+        try:
+            at = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+            put_text(dest, "status.json", json.dumps({"at": at, "ok": ok}))
+        except OSError as e:
+            log("could not write status.json: %s" % e.strerror)
+            ok = False
         os.close(dest)
     return 0 if ok else 1
 
