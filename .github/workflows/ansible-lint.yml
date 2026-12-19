@@ -45,6 +45,9 @@ jobs:
       - name: Restore bench drill keeps restored guests isolated (kalmia#449)
         run: python3 tests/restore-bench-drill.py
 
+      - name: Photo inbox mirror copies only what it should (kalmia#473)
+        run: python3 tests/photo-inbox-mirror.py
+
       - name: Syntax check
         run: ansible-playbook --syntax-check -i inventory/hosts.yml site.yml
 

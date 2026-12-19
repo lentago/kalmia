@@ -213,6 +213,129 @@ it was on goes.
 journalctl -u publish-family-brief --since today | grep -i doc
 ```
 
+## Photo inbox mirror (#473)
+
+A phone uploads its camera roll to one Google Drive folder. A claytonia
+scheduled job files the photos that are records (cpitzi/personal-matters,
+`memory/routines/photo-inbox.txt`). A worker cannot open Drive files: its
+Google credential reads file metadata only (claytonia ADR-0010). pub already
+holds a Drive credential, root's rclone remote, so pub does the Drive side.
+The maintainer chose this on 2026-12-18 over a Drive credential on the
+workers.
+
+- `/usr/local/bin/photo-inbox-mirror` lists the Drive folder, downloads
+  photos it has not seen yet to pub's own disk, writes each into
+  `/srv/photo-inbox/new/`, and records them in
+  `/var/lib/photo-inbox-mirror/seen`. The job reads that folder (as
+  `/srv/jobs/sources/photo-inbox/new/`) and deletes each photo once it has
+  dealt with it. A deleted photo is not copied again. A file is known by its
+  Drive id, so a new photo that reuses an old name is still handed over; it
+  is copied by name, so of two files with one name in the folder at the same
+  moment, one is handed over. A photo is never written over one of the same
+  name that is still waiting on the share: it waits until that one is gone.
+- It copies images only (`.jpg`, `.jpeg`, `.png`, `.webp`), at most 60 a
+  run and 400 MiB a run, each under 40 MiB. A video, an odd name or an oversized file is passed
+  over once and not looked at again. A photo nobody dealt with leaves the
+  share after 7 days. The original always stays in Drive.
+- **Copy requests.** The job may leave `requests/<name>.json` holding
+  `{"file": "<photo name>", "to": "<key>"}`. The mirror copies that photo
+  from the Drive folder into the Drive folder the key names, then moves the
+  request to `requests/done/`. A request is refused, and moved to
+  `requests/refused/` with a reason, unless the photo is one the mirror has
+  seen in the source folder and the key is in the targets file. A request
+  names no path and no Drive id, and a refused request's own text is never
+  repeated in its result. At most 20 are carried out a run. A copy
+  that fails is tried again on the next run, and refused once the request is
+  a day old.
+- **Nothing in Drive is moved, changed or deleted.** The source folder is
+  only read, and a request makes a copy.
+- **Heartbeat.** Every run that reaches the share ends by writing
+  `status.json` there: `{"at": …, "ok": true|false, "ok_at": …}`, where
+  `ok_at` is the UTC time of the last run that went well. The filing job
+  starts only when a photo is waiting, so it cannot notice that photos have
+  stopped arriving. The Family Brief job reads this file each morning and
+  says so when `ok_at` is more than a day old. A run that is not seeded or
+  not mounted writes nothing, so the file goes stale.
+- `photo-inbox-mirror.service` (oneshot) + its `.timer` run every 10
+  minutes. The filing job's own schedule fires only when a photo is waiting
+  (claytonia#265).
+- Config is `/etc/default/photo-inbox-mirror`, rendered from
+  `pub_photo_inbox_*` in `roles/pub/defaults/main.yml`.
+
+**What it exposes.** Every bullpen job can read and write the share, so any
+job can read the photos waiting in `new/`, and any job can leave a request.
+A request can only copy a photo already in the inbox folder into one of the
+folders in the targets file. The share holds photos only between a sync and
+the next filing run, 7 days at most.
+
+The script runs as root and the share is writable by every job, so it trusts
+nothing there to be what its name says. It opens each folder without
+following a link, reaches every file through that opened folder, and has
+rclone download to pub's own disk instead of the share. A link or a file
+planted where one of its folders belongs fails the unit ("is not a plain
+folder") and is never followed, so a job cannot aim the script's writes or
+its pruning at another path on pub.
+
+The manual steps below go in this order: the share mount, then the play
+(`pub.yml`, which installs the script, its settings file and the timer), then
+the targets file, then the seed. The timer starts with the play, and until
+the seed is written each run copies nothing and exits 2, so the unit shows as
+failed for those few minutes. That is expected.
+
+**The share mount (manual, once).** Like `mp1`, a bind mount is root@pam-only.
+`terraform/containers.tf` declares it and ignores `mount_point`. Make the
+folder on the share first, then attach it; it hotplugs into the running
+container:
+
+```bash
+ssh pve4 'mkdir -p /mnt/neptune-lentago/claude-jobs/sources/photo-inbox &&
+  pct set 114 -mp2 /mnt/neptune-lentago/claude-jobs/sources/photo-inbox,mp=/srv/photo-inbox'
+```
+
+Without the mount the script copies nothing and the unit fails ("is not a
+mount"), so a lost mount shows as a failed unit, not as photos filling pub's
+own disk.
+
+**The targets file (manual).** `/etc/photo-inbox-mirror/targets`, root-only
+(`0600`), one `key=<rclone path of a folder>` a line. The role creates the
+directory and never writes the file: it names household folders, and this
+repository is public. A key is lowercase letters, digits, `/`, `_` and `-`.
+To name a folder by its Drive id, use rclone's connection-string form:
+
+```text
+someone/records=Google Drive,root_folder_id=<folder id>:
+```
+
+With no targets file every request is refused; the mirroring still runs.
+
+**Seeding (manual, once the play has run, and again after a rebuild).** With
+no record of what it has seen, a run copies nothing and exits 2. Otherwise a lost record
+would put the whole camera roll on the share. Seed it:
+
+```bash
+set -a; . /etc/default/photo-inbox-mirror; set +a
+photo-inbox-mirror --seed                              # everything there now is seen
+photo-inbox-mirror --seed --before 2026-12-17T20:00:00-05:00   # or: only files modified before then
+```
+
+A bare `--seed` marks every file in the folder as seen, including photos
+uploaded since the last run that were never handed over, and those are then
+never handed over. Use it only when nothing is waiting to be filed. After a
+rebuild, seed with `--before` set to the time the mirror last ran well
+(`ok_at` in `status.json` on the share, which outlives pub), so the photos
+taken since are handed over.
+
+`--before` compares each file's modified time in Drive. A phone upload keeps
+the photo's own time there, so in practice it is when the photo was taken.
+
+Check it:
+
+```bash
+systemctl list-timers photo-inbox-mirror.timer
+journalctl -u photo-inbox-mirror --since today
+ls /srv/photo-inbox/new /srv/photo-inbox/requests
+```
+
 ## brasenia viewport runtime (#140)
 
 pub also runs brasenia's long-running viewport programs

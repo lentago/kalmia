@@ -50,6 +50,33 @@ pub_family_brief_timer_oncalendar: "*-*-* *:00/15:00 America/New_York"
 # the household by hand (docs/pub.md). Empty turns the Doc off.
 pub_family_brief_doc_dest: "Google Drive:Hobbies/Claude-Code/family-brief/Family Brief/Family Brief.html"
 
+# --- Photo inbox mirror (kalmia#473) ----------------------------------------------
+# A phone uploads its camera roll to one Drive folder, and a claytonia
+# scheduled job (cpitzi/personal-matters, memory/routines/photo-inbox.txt)
+# files the photos that are records. A worker cannot open Drive files, so
+# photo-inbox-mirror copies photos it has not seen yet into a folder on the
+# bullpen share and carries out the job's requests to copy one into another
+# Drive folder. It uses root's rclone remote, like the Morning Brief.
+pub_photo_inbox_enabled: true
+pub_photo_inbox_script_path: /usr/local/bin/photo-inbox-mirror
+# The Drive folder, as an rclone path. Read only: nothing in it is ever
+# moved, changed or deleted.
+pub_photo_inbox_src: "Google Drive:Claude photo inbox"
+# The share folder claude-jobs/sources/photo-inbox, bind-mounted read-write
+# (mp2, docs/pub.md). Workers see it as /srv/jobs/sources/photo-inbox. pub's
+# mount of the whole share (mp1) stays read-only.
+pub_photo_inbox_dest: /srv/photo-inbox
+# key=<rclone path of a folder> lines naming where a request may copy a
+# photo. Hand-written on pub, root-only: it names household folders, and this
+# repository is public.
+pub_photo_inbox_targets_file: /etc/photo-inbox-mirror/targets
+pub_photo_inbox_max_new: 60
+pub_photo_inbox_keep_days: 7
+pub_photo_inbox_max_requests: 20
+# Every 10 minutes. The filing job's schedule only fires when a photo is
+# waiting (claytonia#265), so this is what decides how soon one is seen.
+pub_photo_inbox_timer_oncalendar: "*-*-* *:03/10:00"
+
 # --- brasenia checkout and 15-minute update (kalmia#140, #174) -------------------
 # The public brasenia repo, cloned credential-free (https) to
 # pub_brasenia_checkout; the viewport services below run from it.

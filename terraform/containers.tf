@@ -140,6 +140,15 @@ resource "proxmox_virtual_environment_container" "pub" {
     read_only = true
   }
 
+  # One folder of that share, read-write, for photo-inbox-mirror (#473): the
+  # photos it hands to the filing job and the job's copy requests. Attached
+  # host-side with `pct set 114 -mp2 ...` (docs/pub.md). The whole-share mount
+  # above stays read-only, so pub still cannot submit a job.
+  mount_point {
+    volume = "/mnt/neptune-lentago/claude-jobs/sources/photo-inbox"
+    path   = "/srv/photo-inbox"
+  }
+
   network_interface {
     name        = "eth0"
     bridge      = "vmbr0"
@@ -176,7 +185,7 @@ resource "proxmox_virtual_environment_container" "pub" {
   lifecycle {
     # Import-only: NAS bind mount is root@pam-only; the API token cannot recreate it.
     prevent_destroy = true
-    # mount_point: both bind mounts are attached by root@pam with `pct set`
+    # mount_point: the bind mounts are attached by root@pam with `pct set`
     # (docs/pub.md); a token-driven edit of them would fail with HTTP 403,
     # so they are never reconciled here (the claytonia workers' pattern).
     ignore_changes = [operating_system, mount_point, initialization[0].user_account]
