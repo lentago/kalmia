@@ -231,7 +231,8 @@ workers.
   dealt with it. A deleted photo is not copied again. A file is known by its
   Drive id, so a new photo that reuses an old name is still handed over; it
   is copied by name, so of two files with one name in the folder at the same
-  moment, one is handed over.
+  moment, one is handed over. A photo is never written over one of the same
+  name that is still waiting on the share: it waits until that one is gone.
 - It copies images only (`.jpg`, `.jpeg`, `.png`, `.webp`), at most 60 a
   run and 400 MiB a run, each under 40 MiB. A video, an odd name or an oversized file is passed
   over once and not looked at again. A photo nobody dealt with leaves the
@@ -275,6 +276,12 @@ planted where one of its folders belongs fails the unit ("is not a plain
 folder") and is never followed, so a job cannot aim the script's writes or
 its pruning at another path on pub.
 
+The manual steps below go in this order: the share mount, then the play
+(`pub.yml`, which installs the script, its settings file and the timer), then
+the targets file, then the seed. The timer starts with the play, and until
+the seed is written each run copies nothing and exits 2, so the unit shows as
+failed for those few minutes. That is expected.
+
 **The share mount (manual, once).** Like `mp1`, a bind mount is root@pam-only.
 `terraform/containers.tf` declares it and ignores `mount_point`. Make the
 folder on the share first, then attach it; it hotplugs into the running
@@ -301,8 +308,8 @@ someone/records=Google Drive,root_folder_id=<folder id>:
 
 With no targets file every request is refused; the mirroring still runs.
 
-**Seeding (manual, once, and again after a rebuild).** With no record of
-what it has seen, a run copies nothing and exits 2. Otherwise a lost record
+**Seeding (manual, once the play has run, and again after a rebuild).** With
+no record of what it has seen, a run copies nothing and exits 2. Otherwise a lost record
 would put the whole camera roll on the share. Seed it:
 
 ```bash

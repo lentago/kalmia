@@ -185,7 +185,7 @@ resource "proxmox_virtual_environment_container" "pub" {
   lifecycle {
     # Import-only: NAS bind mount is root@pam-only; the API token cannot recreate it.
     prevent_destroy = true
-    # mount_point: both bind mounts are attached by root@pam with `pct set`
+    # mount_point: the bind mounts are attached by root@pam with `pct set`
     # (docs/pub.md); a token-driven edit of them would fail with HTTP 403,
     # so they are never reconciled here (the claytonia workers' pattern).
     ignore_changes = [operating_system, mount_point, initialization[0].user_account]

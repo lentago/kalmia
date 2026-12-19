@@ -233,18 +233,46 @@ class Mirror(unittest.TestCase):
         self.run_mirror(**ids)
         self.assertEqual(os.listdir(self.kid), ["IMG_0001.jpg"])
 
+    def test_a_waiting_photo_is_never_written_over_by_one_of_the_same_name(self):
+        ids = {"FAKE_RCLONE_IDS": "1"}
+        self.run_mirror("--seed", **ids)
+        self.photo("IMG_0001.jpg", 17, size=10)
+        self.run_mirror(**ids)
+        waiting = os.path.join(self.dest, "new", "IMG_0001.jpg")
+        self.assertEqual(os.path.getsize(waiting), 10)
+        self.photo("IMG_0001.jpg", 18, size=20)     # a new upload reuses the name before the job ran
+        r = self.run_mirror(**ids)
+        self.assertEqual(os.path.getsize(waiting), 10)
+        self.assertIn("1 waiting for the next run", r.stdout)
+        os.unlink(waiting)                          # the job deals with the first
+        self.run_mirror(**ids)
+        self.assertEqual(os.path.getsize(waiting), 20)
+
+    def test_an_over_long_request_name_does_not_block_the_queue(self):
+        self.run_mirror("--seed")
+        self.photo("20261218_135204.jpg", 18)
+        self.run_mirror()
+        self.request("0" * 245 + ".json", {"file": "20261218_135204.jpg", "to": "kid/visit-notes"})
+        self.request("b.json", {"file": "20261218_135204.jpg", "to": "kid/visit-notes"})
+        r = self.run_mirror()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("over-long name", r.stdout)
+        self.assertEqual(self.result("done", "b.json")["result"], "copied")
+        self.assertEqual(os.listdir(os.path.join(self.dest, "requests")).count("b.json"), 0)
+        self.assertEqual(sorted(os.listdir(os.path.join(self.dest, "requests"))), ["done", "refused"])
+
     def test_photos_handed_over_before_a_write_fails_stay_on_record(self):
         self.run_mirror("--seed")
         self.photo("20261217_090000.jpg", 17)
         self.photo("20261218_090000.jpg", 18)
-        # The second photo's name is taken on the share by a folder: its rename fails.
-        os.makedirs(os.path.join(self.dest, "new", "20261218_090000.jpg"))
+        # A folder sits where the second photo's partial file goes: writing it fails.
+        os.makedirs(os.path.join(self.dest, "new", ".20261218_090000.jpg.partial"))
         r = self.run_mirror()
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
         self.assertIn("20261217_090000.jpg", self.new())
         # The job files and deletes the first; it must not come back.
         os.unlink(os.path.join(self.dest, "new", "20261217_090000.jpg"))
-        os.rmdir(os.path.join(self.dest, "new", "20261218_090000.jpg"))
+        os.rmdir(os.path.join(self.dest, "new", ".20261218_090000.jpg.partial"))
         self.assertEqual(self.run_mirror().returncode, 0)
         self.assertEqual(self.new(), ["20261218_090000.jpg"])
 

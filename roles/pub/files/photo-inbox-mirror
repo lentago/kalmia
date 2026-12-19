@@ -74,6 +74,8 @@ REQUEST_BYTES = 2048
 RESULT_KEEP_DAYS = 30
 # A request whose copy still fails after this long is given up on.
 REQUEST_GIVE_UP_HOURS = 24
+# A request's file name may be this long; its result is written under the same name.
+REQUEST_NAME_BYTES = 200
 DIR_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
 
 
@@ -267,6 +269,14 @@ def mirror(cfg, seen, dest):
                     got = os.path.join(staging, name)
                     if not os.path.isfile(got) or os.path.islink(got):
                         continue
+                    try:
+                        os.lstat(name, dir_fd=new)
+                    except FileNotFoundError:
+                        pass
+                    else:
+                        # A photo of this name is still waiting for the job. This one
+                        # is not recorded, so it is handed over once that one is gone.
+                        continue
                     put(new, name, got)
                     seen[key(f)] = name
                     arrived += 1
@@ -358,7 +368,20 @@ def requests(cfg, seen, dest):
     done, refused = open_dir("done", folder), open_dir("refused", folder)
     try:
         targets = read_targets(cfg["targets"])
-        names = sorted(n for n in os.listdir(folder) if n.endswith(".json") and not n.startswith("."))
+        names = []
+        for n in sorted(os.listdir(folder)):
+            if not n.endswith(".json") or n.startswith("."):
+                continue
+            if len(os.fsencode(n)) > REQUEST_NAME_BYTES:
+                # No result could be written under such a name, and it would be met
+                # first on every run. It goes, unread.
+                try:
+                    os.unlink(n, dir_fd=folder)
+                except OSError:
+                    pass
+                log("removed a request with an over-long name")
+                continue
+            names.append(n)
         ok = True
         copied = turned_down = 0
         for name in names[: cfg["max_requests"]]:
@@ -388,7 +411,13 @@ def requests(cfg, seen, dest):
                 result.update(result="refused", reason=reason)
                 where = refused
                 turned_down += 1
-            put_text(where, name, json.dumps(result))
+            try:
+                put_text(where, name, json.dumps(result))
+            except OSError as e:
+                # One request whose result can't be written must not stop the others.
+                log("could not record a request's result: %s" % e.strerror)
+                ok = False
+                continue
             try:
                 st = os.lstat(name, dir_fd=folder)
                 if stat.S_ISDIR(st.st_mode):
