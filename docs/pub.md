@@ -318,6 +318,13 @@ photo-inbox-mirror --seed                              # everything there now is
 photo-inbox-mirror --seed --before 2026-12-17T20:00:00-05:00   # or: only files modified before then
 ```
 
+A bare `--seed` marks every file in the folder as seen, including photos
+uploaded since the last run that were never handed over, and those are then
+never handed over. Use it only when nothing is waiting to be filed. After a
+rebuild, seed with `--before` set to the time the mirror last ran well
+(`ok_at` in `status.json` on the share, which outlives pub), so the photos
+taken since are handed over.
+
 `--before` compares each file's modified time in Drive. A phone upload keeps
 the photo's own time there, so in practice it is when the photo was taken.
 

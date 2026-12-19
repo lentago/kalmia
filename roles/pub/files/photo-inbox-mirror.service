@@ -8,4 +8,15 @@ Type=oneshot
 EnvironmentFile=/etc/default/photo-inbox-mirror
 # The record of which photos it has seen. Without it a run copies nothing.
 StateDirectory=photo-inbox-mirror
+# It runs as root and reads request files every bullpen job can write. The
+# script trusts nothing there; these bound what a gap in it could reach. /etc
+# and /usr are read-only to it. rclone still refreshes its token under /root.
+# Checked on pub with systemd-run (kalmia#474): the container allows them.
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=full
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
 ExecStart=/usr/local/bin/photo-inbox-mirror

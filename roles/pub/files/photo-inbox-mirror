@@ -77,6 +77,7 @@ REQUEST_GIVE_UP_HOURS = 24
 # A request's file name may be this long; its result is written under the same name.
 REQUEST_NAME_BYTES = 200
 DIR_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 
 
 class Planted(Exception):
@@ -182,7 +183,11 @@ def listing(src):
 def key(f):
     """What a listed file is known by: its Drive id, or its name where there is none."""
     ident = f.get("ID")
-    return ident if isinstance(ident, str) and ident and "\t" not in ident and "\n" not in ident else f["Name"]
+    if isinstance(ident, str) and ident and not CONTROL.search(ident):
+        return ident
+    name = f["Name"]
+    # The record is one entry a line, tab between key and name: neither may hold one.
+    return name.encode("unicode_escape").decode("ascii") if CONTROL.search(name) else name
 
 
 def read_seen(state):
@@ -202,7 +207,8 @@ def write_seen(state, seen):
     path = os.path.join(state, "seen")
     tmp = path + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
-        f.write("".join("%s\t%s\n" % kv for kv in sorted(seen.items())))
+        # A name is kept only to check copy requests against, and those name photos.
+        f.write("".join("%s\t%s\n" % (k, n if PHOTO.fullmatch(n) else "") for k, n in sorted(seen.items())))
         f.flush()
         os.fsync(f.fileno())
     os.replace(tmp, path)
@@ -499,6 +505,11 @@ def main(argv):
         except (RuntimeError, ValueError, OSError, subprocess.TimeoutExpired) as e:
             log(str(e))
             ok = False
+            try:
+                # What the failed run handed over before it failed is on record: use it.
+                seen = read_seen(cfg["state"])
+            except OSError:
+                pass
         new = open_dir("new", dest)
         try:
             stale = prune(new, cfg["keep_days"])

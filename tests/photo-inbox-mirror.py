@@ -248,6 +248,25 @@ class Mirror(unittest.TestCase):
         self.run_mirror(**ids)
         self.assertEqual(os.path.getsize(waiting), 20)
 
+    def test_an_odd_name_cannot_break_the_record(self):
+        self.run_mirror("--seed")
+        self.photo("20261217_090000.jpg", 17)
+        self.photo("odd\tname\n20261201_000000.jpg\tx.mp4", 17)
+        self.run_mirror()
+        self.photo("20261218_090000.jpg", 18)
+        r = self.run_mirror()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(self.new(), ["20261217_090000.jpg", "20261218_090000.jpg"])
+        with open(os.path.join(self.state, "seen")) as f:
+            lines = f.read().splitlines()
+        self.assertEqual(len(lines), 3)
+        self.assertTrue(all(line.count("\t") == 1 for line in lines))
+        # The odd file's line smuggled in no photo name a request could then use.
+        self.request("a.json", {"file": "20261201_000000.jpg", "to": "kid/visit-notes"})
+        self.run_mirror()
+        self.assertEqual(self.result("refused", "a.json")["reason"],
+                         "not a photo this mirror has seen in the source folder")
+
     def test_an_over_long_request_name_does_not_block_the_queue(self):
         self.run_mirror("--seed")
         self.photo("20261218_135204.jpg", 18)
