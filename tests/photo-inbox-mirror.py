@@ -30,8 +30,11 @@ if a[0] == "lsjson":
         p = os.path.join(a[1], n)
         if os.path.isfile(p):
             t = datetime.datetime.fromtimestamp(os.path.getmtime(p), datetime.timezone.utc)
-            out.append({"Name": n, "Path": n, "Size": os.path.getsize(p), "IsDir": False,
-                        "ModTime": t.strftime("%Y-%m-%dT%H:%M:%S.000000000Z")})
+            f = {"Name": n, "Path": n, "Size": os.path.getsize(p), "IsDir": False,
+                 "ModTime": t.strftime("%Y-%m-%dT%H:%M:%S.000000000Z")}
+            if os.environ.get("FAKE_RCLONE_IDS"):   # as Drive does: one id per upload
+                f["ID"] = "id-%s-%d" % (n, os.stat(p).st_mtime_ns)
+            out.append(f)
     print(json.dumps(out))
 elif a[0] == "copy":
     src, dest = a[1], a[2]
@@ -213,6 +216,37 @@ class Mirror(unittest.TestCase):
         self.assertEqual(self.new(), ["20261218_135204.jpg"])
         with open(victim) as f:
             self.assertEqual(f.read(), "keep")
+
+    def test_a_new_photo_that_reuses_a_name_is_handed_over(self):
+        ids = {"FAKE_RCLONE_IDS": "1"}
+        self.photo("IMG_0001.jpg", 10)
+        self.run_mirror("--seed", **ids)
+        self.run_mirror(**ids)
+        self.assertEqual(self.new(), [])
+        self.photo("IMG_0001.jpg", 18)          # the camera's counter wrapped: a new upload
+        self.run_mirror(**ids)
+        self.assertEqual(self.new(), ["IMG_0001.jpg"])
+        os.unlink(os.path.join(self.dest, "new", "IMG_0001.jpg"))
+        self.run_mirror(**ids)
+        self.assertEqual(self.new(), [])
+        self.request("a.json", {"file": "IMG_0001.jpg", "to": "kid/visit-notes"})
+        self.run_mirror(**ids)
+        self.assertEqual(os.listdir(self.kid), ["IMG_0001.jpg"])
+
+    def test_photos_handed_over_before_a_write_fails_stay_on_record(self):
+        self.run_mirror("--seed")
+        self.photo("20261217_090000.jpg", 17)
+        self.photo("20261218_090000.jpg", 18)
+        # The second photo's name is taken on the share by a folder: its rename fails.
+        os.makedirs(os.path.join(self.dest, "new", "20261218_090000.jpg"))
+        r = self.run_mirror()
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("20261217_090000.jpg", self.new())
+        # The job files and deletes the first; it must not come back.
+        os.unlink(os.path.join(self.dest, "new", "20261217_090000.jpg"))
+        os.rmdir(os.path.join(self.dest, "new", "20261218_090000.jpg"))
+        self.assertEqual(self.run_mirror().returncode, 0)
+        self.assertEqual(self.new(), ["20261218_090000.jpg"])
 
     def test_a_failed_copy_is_tried_again(self):
         self.run_mirror("--seed")

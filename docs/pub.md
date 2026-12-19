@@ -228,7 +228,10 @@ workers.
   `/srv/photo-inbox/new/`, and records them in
   `/var/lib/photo-inbox-mirror/seen`. The job reads that folder (as
   `/srv/jobs/sources/photo-inbox/new/`) and deletes each photo once it has
-  dealt with it. A deleted photo is not copied again.
+  dealt with it. A deleted photo is not copied again. A file is known by its
+  Drive id, so a new photo that reuses an old name is still handed over; it
+  is copied by name, so of two files with one name in the folder at the same
+  moment, one is handed over.
 - It copies images only (`.jpg`, `.jpeg`, `.png`, `.webp`), at most 60 a
   run and 400 MiB a run, each under 40 MiB. A video, an odd name or an oversized file is passed
   over once and not looked at again. A photo nobody dealt with leaves the
@@ -239,7 +242,8 @@ workers.
   request to `requests/done/`. A request is refused, and moved to
   `requests/refused/` with a reason, unless the photo is one the mirror has
   seen in the source folder and the key is in the targets file. A request
-  names no path and no Drive id. At most 20 are carried out a run. A copy
+  names no path and no Drive id, and a refused request's own text is never
+  repeated in its result. At most 20 are carried out a run. A copy
   that fails is tried again on the next run, and refused once the request is
   a day old.
 - **Nothing in Drive is moved, changed or deleted.** The source folder is

@@ -27,6 +27,9 @@ What bounds it:
 - A request can name only a photo this mirror has seen in the source folder
   and a key from the targets file, which lives on pub and is written by hand.
   A request names no path and no Drive id.
+- A file is known by its Drive id, not its name, so a new photo that reuses
+  an old name is still handed over. It is copied by name, though: of two
+  files in the folder with one name at the same moment, one is handed over.
 - Without its record of what it has seen, a run copies nothing: a lost record
   would otherwise put the whole camera roll on the share. Seed it first.
 - At most PHOTO_INBOX_MAX_NEW photos a run, images only, each under
@@ -146,7 +149,7 @@ def rclone(args, timeout=900):
 
 
 def listing(src):
-    """The files in the source folder: [{Name, Size, ModTime}, ...]."""
+    """The files in the source folder: [{Name, Size, ModTime, and on Drive ID}, ...]."""
     r = rclone(["lsjson", src, "--files-only", "--no-mimetype", "--timeout", "60s"], timeout=300)
     if r.returncode != 0:
         raise RuntimeError("cannot list the source folder: " + (r.stderr.strip().splitlines() or ["rclone failed"])[-1])
@@ -154,40 +157,55 @@ def listing(src):
     return [f for f in out if isinstance(f, dict) and isinstance(f.get("Name"), str)]
 
 
+def key(f):
+    """What a listed file is known by: its Drive id, or its name where there is none."""
+    ident = f.get("ID")
+    return ident if isinstance(ident, str) and ident and "\t" not in ident and "\n" not in ident else f["Name"]
+
+
 def read_seen(state):
-    path = os.path.join(state, "seen")
-    with open(path, encoding="utf-8") as f:
-        return {line.rstrip("\n") for line in f if line.strip()}
+    """The record of what has been seen: {key: name}."""
+    seen = {}
+    with open(os.path.join(state, "seen"), encoding="utf-8") as f:
+        for line in f:
+            line = line.rstrip("\n")
+            if line:
+                k, _, name = line.partition("\t")
+                seen[k] = name or k
+    return seen
 
 
-def write_seen(state, names):
+def write_seen(state, seen):
     os.makedirs(state, exist_ok=True)
     path = os.path.join(state, "seen")
     tmp = path + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
-        f.write("".join(n + "\n" for n in sorted(names)))
+        f.write("".join("%s\t%s\n" % kv for kv in sorted(seen.items())))
         f.flush()
         os.fsync(f.fileno())
     os.replace(tmp, path)
 
 
 def choose(files, seen, max_new, max_bytes, max_run_bytes=None):
-    """Split the unseen files into (photos to copy now, names to pass over for good).
+    """Split the unseen files into (photos to copy now, files to pass over for good).
 
     A video, an odd name or an oversized file is passed over once and never
-    looked at again. Photos beyond max_new are neither: they wait for the
-    next run.
+    looked at again. Photos beyond the run's limits are neither: they wait
+    for the next run, and so does a second file with a name already taken
+    this run.
     """
-    take, passed, total = [], [], 0
+    take, passed, total, names = [], [], 0, set()
     for f in sorted(files, key=lambda f: (str(f.get("ModTime", "")), f["Name"])):
         name = f["Name"]
-        if name in seen or name in passed or any(name == t["Name"] for t in take):
+        if key(f) in seen:
             continue
         size = f.get("Size")
         if not PHOTO.fullmatch(name) or not isinstance(size, int) or not 0 < size <= max_bytes:
-            passed.append(name)
-        elif len(take) < max_new and (not take or max_run_bytes is None or total + size <= max_run_bytes):
+            passed.append(f)
+        elif (name not in names and len(take) < max_new
+              and (not take or max_run_bytes is None or total + size <= max_run_bytes)):
             take.append(f)
+            names.add(name)
             total += size
     return take, passed
 
@@ -208,34 +226,39 @@ def copy_named(src, dest, names, extra=()):
 
 
 def mirror(cfg, seen, dest):
-    """Copy unseen photos into <dest>/new/. Returns (ok, the updated seen set)."""
+    """Copy unseen photos into <dest>/new/. Returns (ok, the updated record)."""
     files = listing(cfg["src"])
     take, passed = choose(files, seen, cfg["max_new"], cfg["max_bytes"], cfg["max_run_bytes"])
-    seen = seen | set(passed)
+    seen = dict(seen)
+    seen.update((key(f), f["Name"]) for f in passed)
     ok = True
     arrived = 0
-    if take:
-        new = open_dir("new", dest)
-        # rclone downloads to pub's own disk, never to the share.
-        staging = os.path.join(cfg["state"], "incoming")
-        shutil.rmtree(staging, ignore_errors=True)
-        os.makedirs(staging, mode=0o700)
-        try:
-            ok = copy_named(cfg["src"], staging, [f["Name"] for f in take])
-            for f in take:
-                name = f["Name"]
-                got = os.path.join(staging, name)
-                if not os.path.isfile(got) or os.path.islink(got):
-                    continue
-                put(new, name, got)
-                seen.add(name)
-                arrived += 1
-        finally:
+    try:
+        if take:
+            new = open_dir("new", dest)
+            # rclone downloads to pub's own disk, never to the share.
+            staging = os.path.join(cfg["state"], "incoming")
             shutil.rmtree(staging, ignore_errors=True)
-            os.close(new)
-    if passed or arrived:
-        write_seen(cfg["state"], seen)
-    waiting = sum(1 for f in files if f["Name"] not in seen and PHOTO.fullmatch(f["Name"]))
+            os.makedirs(staging, mode=0o700)
+            try:
+                ok = copy_named(cfg["src"], staging, [f["Name"] for f in take])
+                for f in take:
+                    name = f["Name"]
+                    got = os.path.join(staging, name)
+                    if not os.path.isfile(got) or os.path.islink(got):
+                        continue
+                    put(new, name, got)
+                    seen[key(f)] = name
+                    arrived += 1
+            finally:
+                shutil.rmtree(staging, ignore_errors=True)
+                os.close(new)
+    finally:
+        # Also when a write to the share failed partway: a photo already handed
+        # over must be on record, or the next run would hand it over again.
+        if passed or arrived:
+            write_seen(cfg["state"], seen)
+    waiting = sum(1 for f in files if key(f) not in seen and PHOTO.fullmatch(f["Name"]))
     log("%d new photo(s) handed over, %d file(s) passed over, %d waiting for the next run"
         % (arrived, len(passed), waiting))
     return ok, seen
@@ -302,7 +325,7 @@ def judge(doc, seen, targets):
     """Why a well-formed request is refused, or None when it may run."""
     if not PHOTO.fullmatch(doc["file"]):
         return "not a photo name"
-    if doc["file"] not in seen:
+    if doc["file"] not in seen.values():
         return "not a photo this mirror has seen in the source folder"
     if not KEY.fullmatch(doc["to"]) or doc["to"] not in targets:
         return "no such target"
@@ -341,7 +364,7 @@ def requests(cfg, seen, dest):
                     where = refused
                     turned_down += 1
             else:
-                # The request's own text is not repeated: it is not trusted.
+                # A refused request's own text is not repeated: it is not trusted.
                 result.update(result="refused", reason=reason)
                 where = refused
                 turned_down += 1
@@ -378,7 +401,7 @@ def seed(cfg, before):
     try:
         seen = read_seen(cfg["state"])
     except OSError:
-        seen = set()
+        seen = {}
     cutoff = parse_time(before) if before else None
     marked = 0
     for f in files:
@@ -388,12 +411,12 @@ def seed(cfg, before):
                     continue
             except ValueError:
                 pass  # a file with no readable time counts as old
-        if f["Name"] not in seen:
-            seen.add(f["Name"])
+        if key(f) not in seen:
+            seen[key(f)] = f["Name"]
             marked += 1
     write_seen(cfg["state"], seen)
     log("seeded: %d file(s) marked as seen, %d in the folder, %d left to hand over"
-        % (marked, len(files), sum(1 for f in files if f["Name"] not in seen)))
+        % (marked, len(files), sum(1 for f in files if key(f) not in seen)))
     return 0
 
 
