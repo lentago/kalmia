@@ -1,0 +1,11 @@
+[Unit]
+Description=Hand new photos from the Drive photo inbox to the bullpen share (pub.lan)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/default/photo-inbox-mirror
+# The record of which photos it has seen. Without it a run copies nothing.
+StateDirectory=photo-inbox-mirror
+ExecStart=/usr/local/bin/photo-inbox-mirror

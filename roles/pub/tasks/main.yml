@@ -141,6 +141,72 @@
   when: pub_family_brief_enabled
 
 # ---------------------------------------------------------------------------
+# Photo inbox mirror (kalmia#473) — hands new photos from one Drive folder to
+# a bullpen job through a folder on the share, and carries out that job's
+# requests to copy a photo into another Drive folder. Same root rclone remote
+# as the briefs; this block writes no credential material, and it never
+# writes the targets file, which names household folders.
+# ---------------------------------------------------------------------------
+- name: Deploy the photo-inbox-mirror script
+  ansible.builtin.copy:
+    src: photo-inbox-mirror
+    dest: "{{ pub_photo_inbox_script_path }}"
+    owner: root
+    group: root
+    mode: "0755"
+  become: true
+  when: pub_photo_inbox_enabled
+
+- name: Render the photo-inbox-mirror environment file
+  ansible.builtin.template:
+    src: photo-inbox-mirror.env.j2
+    dest: /etc/default/photo-inbox-mirror
+    owner: root
+    group: root
+    mode: "0644"
+  become: true
+  when: pub_photo_inbox_enabled
+
+- name: Create the photo-inbox-mirror targets directory (root-only)
+  ansible.builtin.file:
+    path: "{{ pub_photo_inbox_targets_file | dirname }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+  become: true
+  when: pub_photo_inbox_enabled
+
+- name: Deploy the photo-inbox-mirror systemd service
+  ansible.builtin.copy:
+    src: photo-inbox-mirror.service
+    dest: /etc/systemd/system/photo-inbox-mirror.service
+    owner: root
+    group: root
+    mode: "0644"
+  become: true
+  when: pub_photo_inbox_enabled
+
+- name: Deploy the photo-inbox-mirror systemd timer
+  ansible.builtin.template:
+    src: photo-inbox-mirror.timer.j2
+    dest: /etc/systemd/system/photo-inbox-mirror.timer
+    owner: root
+    group: root
+    mode: "0644"
+  become: true
+  when: pub_photo_inbox_enabled
+
+- name: Enable and start the photo-inbox-mirror timer
+  ansible.builtin.systemd_service:
+    name: photo-inbox-mirror.timer
+    daemon_reload: true
+    enabled: true
+    state: started
+  become: true
+  when: pub_photo_inbox_enabled
+
+# ---------------------------------------------------------------------------
 # brasenia checkout and its 15-minute update (kalmia#140, #174). The viewport
 # services below run from this checkout; brasenia-update keeps it on main and
 # restarts them when it moves.

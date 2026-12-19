@@ -1,0 +1,375 @@
+#!/usr/bin/env python3
+"""photo-inbox-mirror: hand new photos from a Drive folder to a bullpen job (#473).
+
+A phone uploads its camera roll to one Google Drive folder. A claytonia
+scheduled job files the photos that are records. That job cannot open Drive
+files, and no worker holds a Drive credential that could. pub already holds
+one (root's rclone remote), so pub does the Drive side:
+
+  photo-inbox-mirror                  copy photos it has not seen yet into
+                                      <dest>/new/, then carry out the copy
+                                      requests in <dest>/requests/
+  photo-inbox-mirror --seed [--before <ISO time>]
+                                      mark what is in the folder now as seen
+                                      and copy nothing; with --before, only
+                                      what was taken before that time
+
+<dest> is a folder on the bullpen share, bind-mounted read-write into pub. The
+job reads <dest>/new/, deletes each photo when it has dealt with it, and may
+ask for one to be copied into a named Drive folder by leaving
+<dest>/requests/<any name>.json holding {"file": "<photo name>", "to": "<key>"}.
+
+What bounds it:
+- The source folder is only ever read. Nothing in Drive is moved, renamed,
+  changed or deleted; a request makes a copy.
+- A request can name only a photo this mirror has seen in the source folder
+  and a key from the targets file, which lives on pub and is written by hand.
+  A request names no path and no Drive id.
+- Without its record of what it has seen, a run copies nothing: a lost record
+  would otherwise put the whole camera roll on the share. Seed it first.
+- At most PHOTO_INBOX_MAX_NEW photos a run, images only, each under
+  PHOTO_INBOX_MAX_BYTES. A photo nobody dealt with leaves <dest>/new/ after
+  PHOTO_INBOX_KEEP_DAYS; the original stays in Drive.
+
+Settings come from the environment (/etc/default/photo-inbox-mirror):
+PHOTO_INBOX_SRC (an rclone path), PHOTO_INBOX_DEST, PHOTO_INBOX_STATE,
+PHOTO_INBOX_TARGETS, and the limits above. Exit 0 done, 1 a step failed (what
+did arrive is still handed over), 2 not set up.
+"""
+
+import datetime
+import json
+import os
+import re
+import stat
+import subprocess
+import sys
+import tempfile
+import time
+
+# A camera-roll file name: no path, no leading dot, an image suffix.
+PHOTO = re.compile(r"[A-Za-z0-9][A-Za-z0-9._ ()+-]{0,119}\.(?:jpe?g|png|webp)", re.I)
+KEY = re.compile(r"[a-z0-9][a-z0-9/_-]{0,63}")
+REQUEST_BYTES = 2048
+RESULT_KEEP_DAYS = 30
+
+
+def log(msg):
+    print("photo-inbox-mirror: " + msg, flush=True)
+
+
+def settings(env=os.environ):
+    return {
+        "src": env.get("PHOTO_INBOX_SRC", ""),
+        "dest": env.get("PHOTO_INBOX_DEST", "/srv/photo-inbox"),
+        "state": env.get("PHOTO_INBOX_STATE", "/var/lib/photo-inbox-mirror"),
+        "targets": env.get("PHOTO_INBOX_TARGETS", "/etc/photo-inbox-mirror/targets"),
+        "max_new": int(env.get("PHOTO_INBOX_MAX_NEW", "60")),
+        "max_bytes": int(env.get("PHOTO_INBOX_MAX_BYTES", str(40 * 1024 * 1024))),
+        "keep_days": int(env.get("PHOTO_INBOX_KEEP_DAYS", "7")),
+        "max_requests": int(env.get("PHOTO_INBOX_MAX_REQUESTS", "20")),
+        "need_mount": env.get("PHOTO_INBOX_NEED_MOUNT", "1") != "0",
+    }
+
+
+def parse_time(text):
+    """An RFC 3339 time as rclone and people write it, as an aware datetime."""
+    t = text.strip().replace("Z", "+00:00")
+    # rclone prints nanoseconds; fromisoformat takes at most microseconds.
+    t = re.sub(r"(\.\d{6})\d+", r"\1", t)
+    when = datetime.datetime.fromisoformat(t)
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=datetime.timezone.utc)
+    return when
+
+
+def rclone(args, timeout=900):
+    return subprocess.run(["rclone"] + args, capture_output=True, text=True, timeout=timeout)
+
+
+def listing(src):
+    """The files in the source folder: [{Name, Size, ModTime}, ...]."""
+    r = rclone(["lsjson", src, "--files-only", "--no-mimetype", "--timeout", "60s"], timeout=300)
+    if r.returncode != 0:
+        raise RuntimeError("cannot list the source folder: " + (r.stderr.strip().splitlines() or ["rclone failed"])[-1])
+    out = json.loads(r.stdout or "[]")
+    return [f for f in out if isinstance(f, dict) and isinstance(f.get("Name"), str)]
+
+
+def read_seen(state):
+    path = os.path.join(state, "seen")
+    with open(path, encoding="utf-8") as f:
+        return {line.rstrip("\n") for line in f if line.strip()}
+
+
+def write_seen(state, names):
+    os.makedirs(state, exist_ok=True)
+    path = os.path.join(state, "seen")
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write("".join(n + "\n" for n in sorted(names)))
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, path)
+
+
+def choose(files, seen, max_new, max_bytes):
+    """Split the unseen files into (photos to copy now, names to pass over for good).
+
+    A video, an odd name or an oversized file is passed over once and never
+    looked at again. Photos beyond max_new are neither: they wait for the
+    next run.
+    """
+    take, passed = [], []
+    for f in sorted(files, key=lambda f: (str(f.get("ModTime", "")), f["Name"])):
+        name = f["Name"]
+        if name in seen or name in passed or any(name == t["Name"] for t in take):
+            continue
+        size = f.get("Size")
+        if not PHOTO.fullmatch(name) or not isinstance(size, int) or not 0 < size <= max_bytes:
+            passed.append(name)
+        elif len(take) < max_new:
+            take.append(f)
+    return take, passed
+
+
+def copy_named(src, dest, names, extra=()):
+    """rclone copy of exactly these names from src into dest. True when rclone was content."""
+    with tempfile.NamedTemporaryFile("w", suffix=".lst", delete=False, encoding="utf-8") as f:
+        f.write("".join(n + "\n" for n in names))
+        listfile = f.name
+    try:
+        r = rclone(["copy", src, dest, "--files-from-raw", listfile, "--no-traverse",
+                    "--timeout", "60s", "--retries", "2"] + list(extra))
+    finally:
+        os.unlink(listfile)
+    if r.returncode != 0:
+        log("rclone copy failed: " + (r.stderr.strip().splitlines() or ["no message"])[-1])
+    return r.returncode == 0
+
+
+def mirror(cfg, seen):
+    """Copy unseen photos into <dest>/new/. Returns (ok, the updated seen set)."""
+    files = listing(cfg["src"])
+    take, passed = choose(files, seen, cfg["max_new"], cfg["max_bytes"])
+    seen = seen | set(passed)
+    ok = True
+    arrived = 0
+    if take:
+        staging = os.path.join(cfg["dest"], ".incoming")
+        new = os.path.join(cfg["dest"], "new")
+        os.makedirs(staging, exist_ok=True)
+        os.makedirs(new, exist_ok=True)
+        ok = copy_named(cfg["src"], staging, [f["Name"] for f in take])
+        for f in take:
+            name = f["Name"]
+            got = os.path.join(staging, name)
+            if not os.path.isfile(got) or os.path.islink(got):
+                continue
+            # The job and the pruning below go by arrival, not by the camera's clock.
+            os.utime(got, None)
+            os.replace(got, os.path.join(new, name))
+            seen.add(name)
+            arrived += 1
+    if passed or arrived:
+        write_seen(cfg["state"], seen)
+    waiting = max(0, sum(1 for f in files if f["Name"] not in seen and PHOTO.fullmatch(f["Name"])))
+    log("%d new photo(s) handed over, %d file(s) passed over, %d waiting for the next run"
+        % (arrived, len(passed), waiting))
+    return ok, seen
+
+
+def prune(folder, days, now=None):
+    """Delete plain files in folder older than days. Returns how many."""
+    cutoff = (now or time.time()) - days * 86400
+    gone = 0
+    try:
+        names = os.listdir(folder)
+    except OSError:
+        return 0
+    for name in names:
+        path = os.path.join(folder, name)
+        try:
+            st = os.lstat(path)
+            if stat.S_ISREG(st.st_mode) and st.st_mtime < cutoff:
+                os.unlink(path)
+                gone += 1
+        except OSError:
+            pass
+    return gone
+
+
+def read_targets(path):
+    """key -> rclone path of a folder, from a file of key=value lines."""
+    out = {}
+    try:
+        with open(path, encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                key, value = (p.strip() for p in line.split("=", 1))
+                if KEY.fullmatch(key) and value:
+                    out[key] = value
+    except OSError:
+        pass
+    return out
+
+
+def read_request(path):
+    """The request in a file, or a reason it is refused: (dict, None) or (None, reason)."""
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except OSError:
+        return None, "cannot be opened as a plain file"
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            return None, "not a plain file"
+        data = os.read(fd, REQUEST_BYTES + 1)
+    finally:
+        os.close(fd)
+    if len(data) > REQUEST_BYTES:
+        return None, "too long"
+    try:
+        doc = json.loads(data.decode("utf-8"))
+    except ValueError:
+        return None, "not JSON"
+    if not isinstance(doc, dict) or set(doc) != {"file", "to"}:
+        return None, 'must hold exactly "file" and "to"'
+    if not isinstance(doc["file"], str) or not isinstance(doc["to"], str):
+        return None, '"file" and "to" must be text'
+    return doc, None
+
+
+def judge(doc, seen, targets):
+    """Why a well-formed request is refused, or None when it may run."""
+    if not PHOTO.fullmatch(doc["file"]):
+        return "not a photo name"
+    if doc["file"] not in seen:
+        return "not a photo this mirror has seen in the source folder"
+    if not KEY.fullmatch(doc["to"]) or doc["to"] not in targets:
+        return "no such target"
+    return None
+
+
+def requests(cfg, seen):
+    """Carry out the copy requests. Returns False when a copy that should have run failed."""
+    folder = os.path.join(cfg["dest"], "requests")
+    done, refused = os.path.join(folder, "done"), os.path.join(folder, "refused")
+    for d in (done, refused):
+        os.makedirs(d, exist_ok=True)
+    targets = read_targets(cfg["targets"])
+    names = sorted(n for n in os.listdir(folder) if n.endswith(".json") and not n.startswith("."))
+    ok = True
+    copied = turned_down = 0
+    for name in names[: cfg["max_requests"]]:
+        path = os.path.join(folder, name)
+        doc, reason = read_request(path)
+        if doc is not None:
+            reason = judge(doc, seen, targets)
+        result = {"at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
+        if reason is None:
+            result.update(file=doc["file"], to=doc["to"])
+            if copy_named(cfg["src"], targets[doc["to"]], [doc["file"]], ["--drive-server-side-across-configs"]):
+                result["result"] = "copied"
+                where = done
+                copied += 1
+            else:
+                # Left in place: the next run tries again.
+                ok = False
+                continue
+        else:
+            # The request's own text is not repeated: it is not trusted.
+            result.update(result="refused", reason=reason)
+            where = refused
+            turned_down += 1
+        out = os.path.join(where, name)
+        with open(out + ".tmp", "w", encoding="utf-8") as f:
+            json.dump(result, f)
+        os.replace(out + ".tmp", out)
+        try:
+            if os.path.isdir(path) and not os.path.islink(path):
+                os.rmdir(path)
+            else:
+                os.unlink(path)
+        except OSError as e:
+            log("could not remove a handled request: %s" % e.strerror)
+    if names:
+        log("requests: %d copied, %d refused, %d left for the next run"
+            % (copied, turned_down, len(names) - copied - turned_down))
+    prune(done, RESULT_KEEP_DAYS)
+    prune(refused, RESULT_KEEP_DAYS)
+    return ok
+
+
+def seed(cfg, before):
+    files = listing(cfg["src"])
+    try:
+        seen = read_seen(cfg["state"])
+    except OSError:
+        seen = set()
+    cutoff = parse_time(before) if before else None
+    marked = 0
+    for f in files:
+        if cutoff is not None:
+            try:
+                if parse_time(str(f.get("ModTime", ""))) >= cutoff:
+                    continue
+            except ValueError:
+                pass  # a file with no readable time counts as old
+        if f["Name"] not in seen:
+            seen.add(f["Name"])
+            marked += 1
+    write_seen(cfg["state"], seen)
+    log("seeded: %d file(s) marked as seen, %d in the folder, %d left to hand over"
+        % (marked, len(files), sum(1 for f in files if f["Name"] not in seen)))
+    return 0
+
+
+def main(argv):
+    cfg = settings()
+    if not cfg["src"]:
+        log("PHOTO_INBOX_SRC is not set")
+        return 2
+    if argv and argv[0] == "--seed":
+        if len(argv) not in (1, 3) or (len(argv) == 3 and argv[1] != "--before"):
+            log("usage: photo-inbox-mirror [--seed [--before <ISO time>]]")
+            return 2
+        try:
+            return seed(cfg, argv[2] if len(argv) == 3 else None)
+        except (RuntimeError, ValueError) as e:
+            log(str(e))
+            return 1
+    if argv:
+        log("usage: photo-inbox-mirror [--seed [--before <ISO time>]]")
+        return 2
+    if cfg["need_mount"] and not os.path.ismount(cfg["dest"]):
+        log("%s is not a mount: is the bullpen share attached? Nothing copied." % cfg["dest"])
+        return 1
+    try:
+        seen = read_seen(cfg["state"])
+    except OSError:
+        log("no record of what has been seen (%s/seen). Run --seed first; until then nothing is copied."
+            % cfg["state"])
+        return 2
+    ok = True
+    try:
+        ok, seen = mirror(cfg, seen)
+    except (RuntimeError, ValueError, OSError, subprocess.TimeoutExpired) as e:
+        log(str(e))
+        ok = False
+    stale = prune(os.path.join(cfg["dest"], "new"), cfg["keep_days"])
+    if stale:
+        log("%d photo(s) nobody dealt with in %d days left the share; they are still in Drive"
+            % (stale, cfg["keep_days"]))
+    prune(os.path.join(cfg["dest"], ".incoming"), 1)
+    try:
+        ok = requests(cfg, seen) and ok
+    except (OSError, subprocess.TimeoutExpired) as e:
+        log("requests: %s" % e)
+        ok = False
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

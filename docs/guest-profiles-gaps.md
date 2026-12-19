@@ -404,7 +404,7 @@ Moved here from *Service* (see the profiles doc).
 | Swap | 512 | 512 | 512 | none |
 | Rootfs size | 8G | 8 | 8G | none |
 | Rootfs mount options | none | unset | none (PVE default) | none |
-| Mount points | mp0 `web` rw; mp1 `claude-jobs` `ro=1` (root@pam) | both declared; `mount_point` ignored | as live | none |
+| Mount points | mp0 `web` rw; mp1 `claude-jobs` `ro=1`; mp2 `claude-jobs/sources/photo-inbox` rw (#473) (root@pam) | both declared; `mount_point` ignored | as live | none |
 | `onboot` | 1 | `start_on_boot = true` | 1 | none |
 | `startup` | unset | unset | PVE default (none) | none |
 | `protection` | unset (0) | unset (`false`) | 0 (PVE default) | none |

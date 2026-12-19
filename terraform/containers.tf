@@ -140,6 +140,15 @@ resource "proxmox_virtual_environment_container" "pub" {
     read_only = true
   }
 
+  # One folder of that share, read-write, for photo-inbox-mirror (#473): the
+  # photos it hands to the filing job and the job's copy requests. Attached
+  # host-side with `pct set 114 -mp2 ...` (docs/pub.md). The whole-share mount
+  # above stays read-only, so pub still cannot submit a job.
+  mount_point {
+    volume = "/mnt/neptune-lentago/claude-jobs/sources/photo-inbox"
+    path   = "/srv/photo-inbox"
+  }
+
   network_interface {
     name        = "eth0"
     bridge      = "vmbr0"
