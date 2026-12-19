@@ -274,8 +274,13 @@ class Mirror(unittest.TestCase):
         self.run_mirror()
         self.assertTrue(status()["ok"])
         self.assertRegex(status()["at"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
+        good = status()["ok_at"]
+        self.assertEqual(good, status()["at"])
+        time.sleep(1.1)
         self.run_mirror(FAKE_RCLONE_FAIL="lsjson")
         self.assertFalse(status()["ok"])
+        self.assertEqual(status()["ok_at"], good)       # the last good run, not this one
+        self.assertNotEqual(status()["at"], good)
         os.unlink(os.path.join(self.dest, "status.json"))
         os.symlink(self.targets, os.path.join(self.dest, "status.json"))
         self.run_mirror()                       # a link planted at its name is replaced, not followed

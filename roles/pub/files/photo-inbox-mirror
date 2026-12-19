@@ -22,10 +22,11 @@ ask for one to be copied into a named Drive folder by leaving
 <dest>/requests/<any name>.json holding {"file": "<photo name>", "to": "<key>"}.
 
 Every run that reaches the share ends by writing <dest>/status.json,
-{"at": "<UTC time>", "ok": true|false}. The filing job only starts when a
-photo is waiting, so it cannot notice that photos have stopped arriving. A
-reader of this file can: a time more than a day old means the mirror is not
-running, or is not seeded or not mounted.
+{"at": "<UTC time>", "ok": true|false, "ok_at": "<UTC time of the last run
+that went well>"}. The filing job only starts when a photo is waiting, so it
+cannot notice that photos have stopped arriving. A reader of this file can:
+an "ok_at" more than a day old means the mirror is not running, is not
+seeded or mounted, or has failed on every run since.
 
 What bounds it:
 - The source folder is only ever read. Nothing in Drive is moved, renamed,
@@ -489,7 +490,17 @@ def main(argv):
     finally:
         try:
             at = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-            put_text(dest, "status.json", json.dumps({"at": at, "ok": ok}))
+            # The last good time is kept on pub's own disk, not read back from the share.
+            last_ok = os.path.join(cfg["state"], "last-ok")
+            if ok:
+                with open(last_ok, "w", encoding="utf-8") as f:
+                    f.write(at)
+            try:
+                with open(last_ok, encoding="utf-8") as f:
+                    ok_at = f.read().strip()
+            except OSError:
+                ok_at = None
+            put_text(dest, "status.json", json.dumps({"at": at, "ok": ok, "ok_at": ok_at}))
         except OSError as e:
             log("could not write status.json: %s" % e.strerror)
             ok = False
