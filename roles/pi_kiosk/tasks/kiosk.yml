@@ -1,0 +1,96 @@
+---
+- name: Install the kiosk's packages
+  ansible.builtin.apt:
+    name: [cage, chromium, e2fsprogs, wlr-randr]
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Create /etc/pi-kiosk
+  ansible.builtin.file:
+    path: /etc/pi-kiosk
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Tell the kiosk which page to open
+  ansible.builtin.copy:
+    dest: /etc/pi-kiosk/kiosk.env
+    content: |
+      # Managed by kalmia (roles/pi_kiosk): pi_kiosk_url.
+      KIOSK_URL={{ pi_kiosk_url }}
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart pi-kiosk
+
+- name: Install the blank cursor theme's builder
+  ansible.builtin.copy:
+    src: pi-kiosk-blank-cursor
+    dest: /usr/local/sbin/pi-kiosk-blank-cursor
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Build the blank cursor theme (no pointer on the screen)
+  ansible.builtin.command: /usr/local/sbin/pi-kiosk-blank-cursor
+  register: pi_kiosk_cursor
+  changed_when: pi_kiosk_cursor.stdout == 'changed'
+  notify: Restart pi-kiosk
+
+- name: Install the kiosk launcher
+  ansible.builtin.copy:
+    src: pi-kiosk
+    dest: /usr/local/bin/pi-kiosk
+    owner: root
+    group: root
+    mode: "0755"
+  notify: Restart pi-kiosk
+
+- name: Install the kiosk unit
+  ansible.builtin.template:
+    src: pi-kiosk.service.j2
+    dest: /etc/systemd/system/pi-kiosk.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart pi-kiosk
+
+- name: Boot to the console, not the desktop (the kiosk takes tty1)
+  ansible.builtin.file:
+    src: /usr/lib/systemd/system/multi-user.target
+    dest: /etc/systemd/system/default.target
+    state: link
+    force: true
+
+- name: Keep the desktop's login manager and getty off tty1 (a Lite image has no lightdm)
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    enabled: false
+  loop: [lightdm, getty@tty1]
+  register: pi_kiosk_tty1
+  failed_when: pi_kiosk_tty1 is failed and 'Could not find' not in (pi_kiosk_tty1.msg | default(''))
+
+- name: Enable the kiosk
+  ansible.builtin.systemd_service:
+    name: pi-kiosk
+    enabled: true
+    daemon_reload: true
+
+- name: Read cmdline.txt
+  ansible.builtin.slurp:
+    src: /boot/firmware/cmdline.txt
+  register: pi_kiosk_cmdline_raw
+
+- name: Force the video mode and stop console blanking in cmdline.txt
+  vars:
+    # Drop any earlier video= for the HDMI ports and any of ours, then add ours
+    # at the end, so a second run writes the same line.
+    words: >-
+      {{ (pi_kiosk_cmdline_raw.content | b64decode).split()
+         | reject('match', 'video=HDMI-A-') | reject('in', pi_kiosk_cmdline) | list }}
+  ansible.builtin.copy:
+    dest: /boot/firmware/cmdline.txt
+    # One line. FAT: no owner, mode or backup.
+    content: "{{ (words + pi_kiosk_cmdline) | join(' ') }}\n"

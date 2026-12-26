@@ -1,0 +1,49 @@
+---
+- name: Create the kiosk user
+  ansible.builtin.user:
+    name: kiosk
+    system: true
+    shell: /usr/sbin/nologin
+    home: /home/kiosk
+    create_home: true
+    groups: [video, render, input, audio]
+    append: true
+
+- name: Check for the /data image
+  ansible.builtin.stat:
+    path: /boot/firmware/pi-kiosk-data.img
+  register: pi_kiosk_data_img
+
+- name: Create the /data image on the boot partition
+  ansible.builtin.shell: |
+    set -e
+    img=/boot/firmware/pi-kiosk-data.img
+    trap 'rm -f "$img.tmp"' EXIT
+    fallocate -l {{ pi_kiosk_data_mb | int }}M "$img.tmp"
+    mkfs.ext4 -q -F -L kiosk-data "$img.tmp"
+    mv "$img.tmp" "$img"
+  when: not pi_kiosk_data_img.stat.exists
+  changed_when: true
+
+- name: Install the /data mounter
+  ansible.builtin.copy:
+    src: pi-kiosk-data
+    dest: /usr/local/sbin/pi-kiosk-data
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Install the /data unit
+  ansible.builtin.copy:
+    src: pi-kiosk-data.service
+    dest: /etc/systemd/system/pi-kiosk-data.service
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Enable and start /data
+  ansible.builtin.systemd_service:
+    name: pi-kiosk-data
+    enabled: true
+    state: started
+    daemon_reload: true

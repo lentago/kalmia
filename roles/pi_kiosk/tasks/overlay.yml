@@ -1,0 +1,31 @@
+---
+# The read-only root, last: with it on, every change made on the Pi is lost at
+# the next boot. The product's play includes this with tasks_from: overlay
+# once everything else is in place. The boot partition stays writable for
+# /data.
+- name: Read cmdline.txt as it is now
+  ansible.builtin.slurp:
+    src: /boot/firmware/cmdline.txt
+  register: pi_kiosk_cmdline_now
+
+# A stock image's first boot grows the root, asks for a user and writes new
+# SSH keys. Under the overlay none of that sticks, so it would happen at
+# every boot.
+- name: Look for a first boot still to come
+  ansible.builtin.stat:
+    path: /etc/systemd/system/multi-user.target.wants/userconfig.service
+  register: pi_kiosk_userconfig
+
+- name: Refuse the overlay before the first boot
+  ansible.builtin.assert:
+    that:
+      - not pi_kiosk_userconfig.stat.exists
+      - "'resize' not in (pi_kiosk_cmdline_now.content | b64decode).split()"
+    fail_msg: >-
+      This Raspberry Pi OS has not finished its first boot. Boot it once with
+      a user and wifi set, then turn the overlay on (docs/pi-kiosk.md).
+
+- name: Turn on the read-only overlay
+  ansible.builtin.command: raspi-config nonint enable_overlayfs
+  when: "'overlayroot=tmpfs' not in (pi_kiosk_cmdline_now.content | b64decode)"
+  changed_when: true

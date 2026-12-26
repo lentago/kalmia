@@ -1,0 +1,65 @@
+#!/usr/bin/python3
+# Builds the "pi-kiosk-blank" cursor theme: one fully transparent 24x24
+# Xcursor image, and every cursor name any installed theme knows linked to
+# it. cage draws its own pointer at the middle of the screen at boot, before
+# Chromium (whose page already says cursor: none) ever gets the pointer, and
+# draws it whether or not a mouse is plugged in. cage 0.3.1 never names a
+# theme, so wlroots loads the one called "default" from XCURSOR_PATH (it
+# ignores XCURSOR_THEME; on Pi OS "default" inherits Adwaita's arrow).
+# pi-kiosk sets XCURSOR_PATH to a folder holding only this theme,
+# under both "default" and its own name, so there is nothing to draw and
+# nothing visible to fall back to. Run by kalmia's pi_kiosk role; prints "changed"
+# when it wrote anything.
+import glob, os, struct
+
+theme = "/usr/share/icons/pi-kiosk-blank"
+search = "/usr/share/pi-kiosk/cursor-path"  # the kiosk's XCURSOR_PATH
+cursors = os.path.join(theme, "cursors")
+blank = os.path.join(cursors, "blank")
+size = 24
+image_type = 0xFFFD0002  # XCURSOR_IMAGE_TYPE
+
+pixels = b"\0" * (size * size * 4)  # ARGB, all zero: transparent
+data = (struct.pack("<4sIII", b"Xcur", 16, 0x10000, 1)          # file header, 1 toc entry
+        + struct.pack("<III", image_type, size, 28)             # toc: image at byte 28
+        + struct.pack("<9I", 36, image_type, size, 1, size, size, 0, 0, 0)
+        + pixels)
+index = "[Icon Theme]\nName=pi-kiosk-blank\nComment=No visible pointer\n"
+
+changed = False
+os.makedirs(cursors, exist_ok=True)
+for path, content in ((blank, data), (os.path.join(theme, "index.theme"), index.encode())):
+    try:
+        with open(path, "rb") as f:
+            if f.read() == content:
+                continue
+    except FileNotFoundError:
+        pass
+    with open(path, "wb") as f:
+        f.write(content)
+    changed = True
+
+# Every name from every other theme, plus the two cage and Chromium ask for
+# first, so no lookup falls through to a visible theme.
+names = {"default", "left_ptr"}
+for src in glob.glob("/usr/share/icons/*/cursors/*"):
+    if not src.startswith(theme + "/"):
+        names.add(os.path.basename(src))
+for name in sorted(names):
+    link = os.path.join(cursors, name)
+    if name != "blank" and not os.path.lexists(link):
+        os.symlink("blank", link)
+        changed = True
+
+# The kiosk's only cursor search path: this theme, as "default" too.
+os.makedirs(search, exist_ok=True)
+for name in ("default", "pi-kiosk-blank"):
+    link = os.path.join(search, name)
+    if os.path.islink(link) and os.readlink(link) == theme:
+        continue
+    if os.path.lexists(link):
+        os.remove(link)
+    os.symlink(theme, link)
+    changed = True
+
+print("changed" if changed else "ok")

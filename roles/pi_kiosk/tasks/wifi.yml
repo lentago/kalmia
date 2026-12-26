@@ -1,0 +1,41 @@
+---
+- name: Turn wifi power save off
+  ansible.builtin.copy:
+    dest: /etc/NetworkManager/conf.d/90-pi-kiosk-wifi.conf
+    content: |
+      # Managed by kalmia (roles/pi_kiosk). 2 = off, for every profile that
+      # doesn't say.
+      [connection]
+      wifi.powersave=2
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload NetworkManager
+
+- name: Install the wifi watchdog
+  ansible.builtin.copy:
+    src: pi-kiosk-wifi-watchdog
+    dest: /usr/local/sbin/pi-kiosk-wifi-watchdog
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Install the wifi watchdog's unit and timer
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "/etc/systemd/system/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - pi-kiosk-wifi-watchdog.service
+    - pi-kiosk-wifi-watchdog.timer
+
+- name: Enable and start the wifi watchdog
+  ansible.builtin.systemd_service:
+    name: pi-kiosk-wifi-watchdog.timer
+    enabled: true
+    state: started
+    daemon_reload: true
+  # On a first --check the unit files aren't there yet.
+  ignore_errors: "{{ ansible_check_mode }}"

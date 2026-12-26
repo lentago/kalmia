@@ -1,0 +1,93 @@
+#!/bin/sh
+# Started by pi-kiosk.service as the kiosk user (kalmia, roles/pi_kiosk). The
+# page is KIOSK_URL, from /etc/pi-kiosk/kiosk.env.
+
+# No pointer on the screen, mouse or no mouse: cage draws its own arrow at the
+# middle of the screen until a client sets one, and the page's cursor: none
+# only applies once the pointer is over it. wlroots loads the "default" theme
+# from XCURSOR_PATH and ignores XCURSOR_THEME, so the path holds only the
+# all-transparent theme, as "default" (pi-kiosk-blank-cursor). The theme
+# name stays for Chromium, which may read it.
+export XCURSOR_PATH=/usr/share/pi-kiosk/cursor-path
+export XCURSOR_THEME=pi-kiosk-blank XCURSOR_SIZE=24
+
+# The script runs twice. The unit starts it, and it starts cage with the
+# script itself as cage's one client; that second run, inside cage, puts the
+# screens on top of each other and then becomes Chromium.
+[ "$1" = --in-cage ] || exec /usr/bin/cage -d -- "$0" --in-cage
+
+# The profile lives on /data so the page's offline copy survives a reboot
+# under the read-only root; if /data is missing, fall back to RAM.
+profile=/data/chromium
+[ -w /data/chromium ] || profile="${XDG_RUNTIME_DIR:-/tmp}/chromium"
+mkdir -p "$profile"
+
+# Chromium left a "didn't shut down correctly" flag after a power cut; clear
+# it so nothing asks to restore anything.
+prefs="$profile/Default/Preferences"
+[ -f "$prefs" ] && sed -i 's/"exit_type":"Crashed"/"exit_type":"Normal"/; s/"exited_cleanly":false/"exited_cleanly":true/' "$prefs"
+
+# Clear Chromium's profile lock if no Chromium is running. The unit
+# starts Chromium only after the last one exited, so a lock found here is
+# stale, and a stale lock stops Chromium: one naming another host (a card
+# written from another Pi's image) reads as "in use on another computer",
+# and one whose pid belongs to something else after a power cut can read as
+# live. The check covers a Chromium that outlived its unit in the login
+# session: its lock is live, so it stays.
+if ! pgrep -u kiosk -x chromium >/dev/null; then
+  rm -f "$profile/SingletonLock" "$profile/SingletonCookie" "$profile/SingletonSocket"
+  # Chromium's component updater filled the 230 MB /data within a week:
+  # a new 9 MB revocation list a day, text-to-speech, Widevine and their
+  # download cache, about 190 MB, none of which a page on 127.0.0.1 uses.
+  # Under 2% free Chromium puts a "Free up space to continue" box over the
+  # page, and storage pressure is when it starts evicting site data (the
+  # page's last good copy). --disable-component-update below stops new ones;
+  # this clears what a card already holds. The page's own data is under
+  # Default/ and is not touched.
+  for d in component_crx_cache CertificateRevocation WasmTtsEngine \
+           WidevineCdm OnDeviceHeadSuggestModel ActorSafetyLists \
+           OptimizationHints ZxcvbnData; do
+    rm -rf "${profile:?}/$d"
+  done
+fi
+
+# Both HDMI ports show the same picture. Both are forced on at 1080p
+# (cmdline.txt), and cage lays its outputs side by side, which would split the
+# page and could put it on the port with no monitor. So every output goes to
+# 0,0, where they overlap. mirror() returns 0 if all were there already, 2 if
+# one was not (moved, or the move was refused and is logged), 1 if it cannot
+# reach cage.
+mirror() {
+  outputs=$(wlr-randr) || return 1
+  moves=$(printf '%s\n' "$outputs" | awk '
+    /^[^ ]/ { name = $1 }
+    /^  Position: / && $2 != "0,0" { printf " --output %s --pos 0,0", name }')
+  [ -n "$moves" ] || return 0
+  echo "pi-kiosk: mirroring:$moves" >&2
+  # shellcheck disable=SC2086 # one word per flag
+  wlr-randr $moves || echo "pi-kiosk: cage refused:$moves" >&2
+  return 2
+}
+
+# Mirror before Chromium starts, so it opens at 1920x1080 and not across both
+# screens. Then keep checking, in case a hotplug lays the outputs out again;
+# the check stops when cage is gone.
+for _ in 1 2 3 4 5 6 7 8 9 10; do mirror && break; sleep 0.5; done
+(while sleep 10; do mirror || [ $? -eq 2 ] || exit 0; done) &
+
+exec /usr/bin/chromium \
+  --ozone-platform=wayland \
+  --kiosk \
+  --noerrdialogs \
+  --disable-session-crashed-bubble \
+  --disable-translate \
+  --disable-features=Translate,TranslateUI \
+  --check-for-update-interval=31536000 \
+  --disable-component-update \
+  --no-first-run \
+  --password-store=basic \
+  --disable-pinch \
+  --overscroll-history-navigation=0 \
+  --disk-cache-size=52428800 \
+  --user-data-dir="$profile" \
+  "${KIOSK_URL:?set KIOSK_URL in /etc/pi-kiosk/kiosk.env}"

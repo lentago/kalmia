@@ -1,0 +1,31 @@
+# The kiosk: cage (one-app Wayland compositor) runs Chromium on tty1 as the
+# kiosk user, restarted on exit. Managed by kalmia (roles/pi_kiosk).
+[Unit]
+Description=Kiosk (cage + Chromium on tty1)
+After=systemd-user-sessions.service plymouth-quit-wait.service pi-kiosk-data.service{% for u in pi_kiosk_after %} {{ u }}{% endfor %}
+
+Wants=pi-kiosk-data.service{% for u in pi_kiosk_after %} {{ u }}{% endfor %}
+
+Conflicts=getty@tty1.service
+After=getty@tty1.service
+
+[Service]
+User=kiosk
+PAMName=login
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+StandardInput=tty-fail
+StandardOutput=journal
+StandardError=journal
+UtmpIdentifier=tty1
+UtmpMode=user
+# KIOSK_URL, from pi_kiosk_url.
+EnvironmentFile=-/etc/pi-kiosk/kiosk.env
+ExecStart=/usr/local/bin/pi-kiosk
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

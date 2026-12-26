@@ -48,6 +48,9 @@ jobs:
       - name: Photo inbox mirror copies only what it should (kalmia#473)
         run: python3 tests/photo-inbox-mirror.py
 
+      - name: Card flasher refuses the wrong disk (kalmia#477)
+        run: tests/pi-cards.sh
+
       - name: Syntax check
         run: ansible-playbook --syntax-check -i inventory/hosts.yml site.yml
 

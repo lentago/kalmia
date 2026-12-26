@@ -1,0 +1,9 @@
+# Runs the wifi watchdog once (pi-kiosk-wifi-watchdog). Driven by the
+# timer beside it. Install to /etc/systemd/system/.
+[Unit]
+Description=Kiosk: re-join the wifi if it has died quietly
+After=NetworkManager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/pi-kiosk-wifi-watchdog

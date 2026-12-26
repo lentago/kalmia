@@ -1,0 +1,70 @@
+---
+- name: Keep cloud-init from resetting the hostname
+  ansible.builtin.copy:
+    dest: /etc/cloud/cloud.cfg.d/99-pi-kiosk.cfg
+    content: |
+      # Managed by kalmia (roles/pi_kiosk), which sets the hostname.
+      preserve_hostname: true
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Set the hostname
+  ansible.builtin.hostname:
+    name: "{{ pi_kiosk_hostname }}"
+    use: systemd
+  when: not (pi_kiosk_offline | bool)
+
+- name: Set the hostname in a card image
+  ansible.builtin.copy:
+    dest: /etc/hostname
+    content: "{{ pi_kiosk_hostname }}\n"
+    owner: root
+    group: root
+    mode: "0644"
+  when: pi_kiosk_offline | bool
+
+- name: Map the hostname in /etc/hosts
+  ansible.builtin.lineinfile:
+    path: /etc/hosts
+    regexp: '^127\.0\.1\.1\s'
+    line: "127.0.1.1\t{{ pi_kiosk_hostname }}"
+
+# A stock image has none until its first boot, and sshd won't check a config
+# without one. card-write.sh gives each card its own.
+- name: Create any missing SSH host keys
+  ansible.builtin.command: ssh-keygen -A
+  register: pi_kiosk_hostkeys
+  changed_when: "'generating' in pi_kiosk_hostkeys.stdout"
+
+- name: SSH by key only (first match wins, so this sorts first)
+  ansible.builtin.copy:
+    dest: /etc/ssh/sshd_config.d/01-pi-kiosk.conf
+    content: |
+      # Managed by kalmia (roles/pi_kiosk). Keys only; no root login.
+      PasswordAuthentication no
+      KbdInteractiveAuthentication no
+      PermitRootLogin no
+    owner: root
+    group: root
+    mode: "0644"
+    validate: /usr/sbin/sshd -t -f %s
+  notify: Restart sshd
+
+- name: Set the time zone
+  community.general.timezone:
+    name: "{{ pi_kiosk_timezone }}"
+  when:
+    - pi_kiosk_timezone | length > 0
+    - not (pi_kiosk_offline | bool)
+
+# The timezone module wants a hardware clock tool a card image may lack.
+- name: Set the time zone in a card image
+  ansible.builtin.file:
+    src: "/usr/share/zoneinfo/{{ pi_kiosk_timezone }}"
+    dest: /etc/localtime
+    state: link
+    force: true
+  when:
+    - pi_kiosk_timezone | length > 0
+    - pi_kiosk_offline | bool

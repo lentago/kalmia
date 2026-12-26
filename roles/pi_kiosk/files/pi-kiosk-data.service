@@ -1,0 +1,13 @@
+# Mounts /data (/usr/local/sbin/pi-kiosk-data) before the kiosk starts.
+[Unit]
+Description=Kiosk /data (Chromium's profile under the read-only root)
+RequiresMountsFor=/boot/firmware
+Before=pi-kiosk.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/pi-kiosk-data
+
+[Install]
+WantedBy=multi-user.target

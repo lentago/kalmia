@@ -1,0 +1,60 @@
+#!/bin/sh
+# pi-kiosk-wifi-watchdog: re-join the wifi when it has died quietly.
+#
+# Run once a minute by pi-kiosk-wifi-watchdog.timer. NetworkManager can say
+# "connected" while nothing crosses the radio. So ask the router, over the wifi
+# interface. After three failed runs in a row, activate the same saved network
+# again, which has recovered such a Pi by hand. A wifi that is down or not
+# in use is NetworkManager's to handle: do nothing. The one exception is a wifi
+# this script took down itself: if the re-join fails, NetworkManager may give
+# up on it, so keep trying every third run until it is connected again.
+set -u
+
+IFACE="${WIFI_IFACE:-wlan0}"
+MAX_FAILS="${WIFI_MAX_FAILS:-3}"
+COUNT_FILE="${WIFI_COUNT_FILE:-/run/pi-kiosk-wifi-watchdog.fails}"
+
+OWED_FILE="${WIFI_OWED_FILE:-/run/pi-kiosk-wifi-watchdog.owed}"   # the network a failed re-join left down
+
+ok() { rm -f "$COUNT_FILE"; exit 0; }
+
+rejoin() {  # <uuid>
+  rm -f "$COUNT_FILE"
+  if nmcli --wait 45 connection up uuid "$1" ifname "$IFACE"; then
+    rm -f "$OWED_FILE"
+  else
+    echo "$1" > "$OWED_FILE"
+    echo "re-join failed; trying again in $MAX_FAILS runs"
+  fi
+}
+
+state=$(nmcli -g GENERAL.STATE device show "$IFACE" 2>/dev/null) || state=""
+case "$state" in
+  100*) rm -f "$OWED_FILE" ;;
+  *)
+    [ -s "$OWED_FILE" ] || ok
+    fails=$(( $(cat "$COUNT_FILE" 2>/dev/null || echo 0) + 1 ))
+    if [ "$fails" -lt "$MAX_FAILS" ]; then echo "$fails" > "$COUNT_FILE"; exit 0; fi
+    echo "wifi still down after a failed re-join: joining again"
+    rejoin "$(cat "$OWED_FILE")"
+    exit 0 ;;
+esac
+uuid=$(nmcli -g GENERAL.CON-UUID device show "$IFACE")
+[ -n "$uuid" ] || ok
+
+router=$(ip -4 route show default dev "$IFACE" | awk '{ print $3; exit }')
+if [ -n "$router" ]; then
+  # A router may ignore ping, but it can't ignore ARP: while ping runs, the
+  # kernel re-checks the router's address, and REACHABLE means it answered.
+  ping -n -c 8 -w 9 -i 1 -I "$IFACE" "$router" >/dev/null 2>&1 && ok
+  case "$(ip -4 neigh show "$router" dev "$IFACE")" in *REACHABLE*) ok ;; esac
+fi
+
+fails=$(( $(cat "$COUNT_FILE" 2>/dev/null || echo 0) + 1 ))
+if [ "$fails" -lt "$MAX_FAILS" ]; then
+  echo "$fails" > "$COUNT_FILE"
+  echo "router ${router:-(none)} not answering on $IFACE ($fails of $MAX_FAILS)"
+  exit 0
+fi
+echo "router ${router:-(none)} not answering on $IFACE for $fails runs: joining the wifi again"
+rejoin "$uuid"

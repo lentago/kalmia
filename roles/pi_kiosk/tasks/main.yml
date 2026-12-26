@@ -1,0 +1,39 @@
+---
+# ============================================================================
+# The kiosk base (docs/pi-kiosk.md, #478). The product's play includes this
+# role, adds its own page and server, and turns the read-only root on last
+# with tasks_from: overlay. Runs on a live Pi over SSH, or on a card image
+# through forge/pi/card-build.sh.
+# ============================================================================
+- name: A kiosk needs a page
+  ansible.builtin.assert:
+    that: pi_kiosk_url | length > 0
+    fail_msg: "Set pi_kiosk_url to the page this Pi shows."
+
+- name: Look for Raspberry Pi OS
+  ansible.builtin.stat:
+    path: /etc/rpi-issue
+  register: pi_kiosk_rpi_issue
+
+- name: Refuse anything but Raspberry Pi OS
+  ansible.builtin.assert:
+    that: pi_kiosk_rpi_issue.stat.exists
+    fail_msg: "This is not Raspberry Pi OS. The role takes over the console and the boot settings."
+
+- name: Refuse to run under the overlay (changes would vanish at boot)
+  ansible.builtin.assert:
+    that: ansible_mounts | selectattr('mount', 'equalto', '/') | selectattr('fstype', 'equalto', 'overlay') | list | length == 0
+    fail_msg: "The root is a read-only overlay. Turn it off and reboot first (docs/pi-kiosk.md, Changing a kiosk)."
+
+- name: Give the Pi its name, its zone and key-only SSH
+  ansible.builtin.import_tasks: identity.yml
+
+- name: Keep the browser's profile on /data
+  ansible.builtin.import_tasks: data.yml
+
+- name: Boot to the page
+  ansible.builtin.import_tasks: kiosk.yml
+
+- name: Keep the wifi up
+  ansible.builtin.import_tasks: wifi.yml
+  when: pi_kiosk_wifi_watchdog | bool
