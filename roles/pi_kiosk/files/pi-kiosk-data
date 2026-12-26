@@ -3,7 +3,8 @@
 # profile (and so the page's offline copy) lives there. It is an ext4 image
 # on the boot partition, because the root partition fills the card and can't
 # be shrunk online.
-# If the image won't check clean, it is reformatted: only the cache is lost.
+# If the image can't be repaired or mounted, it is reformatted: only the cache
+# is lost.
 set -u
 img=/boot/firmware/pi-kiosk-data.img
 mnt=/data
@@ -12,13 +13,23 @@ mountpoint -q "$mnt" && exit 0
 mkdir -p "$mnt"
 [ -f "$img" ] || { echo "no $img; /data stays on the root filesystem" >&2; exit 0; }
 
-# 1 and 2 mean "fixed"; anything above is not safe to mount.
+reformat() {
+  echo "$1; reformatting $img (cache lost)" >&2
+  mkfs.ext4 -q -F -L kiosk-data "$img"
+}
+
+# e2fsck's status is a set of flags. 4 means errors are left, so the image isn't
+# safe to mount. 8 can be a bad image or only a read that failed, so the mount
+# decides: a good image is never wiped. 64 and up are not e2fsck's flags (127 is
+# "not found", 128 and up a signal).
 e2fsck -p "$img"
 rc=$?
-if [ "$rc" -gt 2 ]; then
-  echo "e2fsck returned $rc; reformatting $img (cache lost)" >&2
-  mkfs.ext4 -q -F -L kiosk-data "$img"
+if [ "$rc" -lt 64 ] && [ $((rc & 4)) -ne 0 ]; then
+  reformat "e2fsck left errors ($rc)"
 fi
 
-mount -o loop,noatime "$img" "$mnt" || exit 1
+if ! mount -o loop,noatime "$img" "$mnt"; then
+  reformat "mount failed after e2fsck returned $rc"
+  mount -o loop,noatime "$img" "$mnt" || exit 1
+fi
 install -d -o kiosk -g kiosk -m 0700 "$mnt/chromium"
