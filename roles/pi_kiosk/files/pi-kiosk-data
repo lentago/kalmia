@@ -1,0 +1,24 @@
+#!/bin/sh
+# Mounts /data, the one writable place under the read-only root: Chromium's
+# profile (and so the page's offline copy) lives there. It is an ext4 image
+# on the boot partition, because the root partition fills the card and can't
+# be shrunk online.
+# If the image won't check clean, it is reformatted: only the cache is lost.
+set -u
+img=/boot/firmware/pi-kiosk-data.img
+mnt=/data
+
+mountpoint -q "$mnt" && exit 0
+mkdir -p "$mnt"
+[ -f "$img" ] || { echo "no $img; /data stays on the root filesystem" >&2; exit 0; }
+
+# 1 and 2 mean "fixed"; anything above is not safe to mount.
+e2fsck -p "$img"
+rc=$?
+if [ "$rc" -gt 2 ]; then
+  echo "e2fsck returned $rc; reformatting $img (cache lost)" >&2
+  mkfs.ext4 -q -F -L kiosk-data "$img"
+fi
+
+mount -o loop,noatime "$img" "$mnt" || exit 1
+install -d -o kiosk -g kiosk -m 0700 "$mnt/chromium"

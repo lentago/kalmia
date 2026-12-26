@@ -1,0 +1,24 @@
+---
+# ============================================================================
+# A Raspberry Pi that boots to one web page (docs/pi-kiosk.md, #478). This
+# play is the whole of a kiosk with no product on it; a product writes its own
+# play around the same role. PUSH, over SSH or into a card image:
+#
+#   ansible-playbook -i <pi>, pi-kiosk.yml -u <user> -e pi_kiosk_url=https://…
+#   forge/pi/card-build.sh --size 8 <base.img.xz> <name> -- \
+#       -i kiosk-1, pi-kiosk.yml -e pi_kiosk_url=https://…
+#
+# Add -e pi_kiosk_overlay=true for the read-only root.
+# ============================================================================
+- name: Pi kiosk
+  hosts: all
+  become: true
+  gather_facts: true
+  roles:
+    - role: pi_kiosk
+  tasks:
+    - name: Turn on the read-only root
+      ansible.builtin.include_role:
+        name: pi_kiosk
+        tasks_from: overlay
+      when: pi_kiosk_overlay | default(false) | bool

@@ -1,0 +1,12 @@
+# Fires the wifi watchdog two minutes after boot and every minute after.
+# Install to /etc/systemd/system/; enable the timer, not the service.
+[Unit]
+Description=Run the kiosk wifi watchdog every minute
+
+[Timer]
+OnBootSec=120
+OnUnitActiveSec=60
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target

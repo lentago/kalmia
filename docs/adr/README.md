@@ -24,3 +24,4 @@ Context, Decision, Alternatives, Consequences.
 | [0005](0005-runner-pool-to-claytonia.md) | Release runner pool to claytonia | Accepted | 2026-07-07 |
 | [0006](0006-image-forge-pct-capture.md) | Image forge: script + pct capture | Accepted | 2026-07-07 |
 | [0007](0007-guest-profiles.md) | Per-class guest profiles | Accepted | 2026-11-28 |
+| [0008](0008-pi-cards-and-kiosk-base.md) | Raspberry Pi cards and a kiosk base, with the product left out | Accepted | 2026-12-26 |

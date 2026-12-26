@@ -1,0 +1,35 @@
+---
+# A Raspberry Pi that boots to one web page (docs/pi-kiosk.md, #478).
+
+# The page. Required. Normally a server on the Pi itself, so the page can hold
+# its last good copy and any credential stays off the page.
+pi_kiosk_url: ""
+
+# systemd units the browser waits for, such as that local server.
+pi_kiosk_after: []
+
+pi_kiosk_hostname: "{{ inventory_hostname }}"
+
+# An IANA zone, such as America/New_York. Empty leaves the Pi's own.
+pi_kiosk_timezone: ""
+
+# /data, the browser's profile: the one writable place under the read-only
+# root. An ext4 image on the boot partition, which must have room for it.
+pi_kiosk_data_mb: 256
+
+# Both micro-HDMI ports are forced on at 1080p, so a boot with the monitor off
+# doesn't pick a fallback mode and either port works. The launcher then lays
+# the two outputs on top of each other.
+pi_kiosk_cmdline:
+  - "video=HDMI-A-1:1920x1080@60D"
+  - "video=HDMI-A-2:1920x1080@60D"
+  - "consoleblank=0"
+
+# Re-join a wifi that has died while NetworkManager still says "connected",
+# and keep wifi power save off. Does nothing on a wired Pi.
+pi_kiosk_wifi_watchdog: true
+
+# True when the play runs against a card image in a chroot
+# (forge/pi/card-build.sh): nothing is running there, so steps that need a
+# live system are skipped or done by hand.
+pi_kiosk_offline: "{{ ansible_is_chroot | default(false) | bool }}"

@@ -336,6 +336,13 @@ committed answer file, and `restore-bench.yml` + the `restore_bench` role
 configure the host and its nightly drill. See
 [`docs/restore-bench.md`](docs/restore-bench.md).
 
+The eighth is a Raspberry Pi
+([#476](https://github.com/lentago/kalmia/issues/476)). `forge/pi/` writes,
+captures and builds SD cards for any Pi, and `pi-kiosk.yml` + the `pi_kiosk`
+role make one a screen that boots to a single web page. The page itself belongs
+to the product using it. See [`docs/pi-kiosk.md`](docs/pi-kiosk.md) and
+[`forge/pi/README.md`](forge/pi/README.md).
+
 The Terraform layer that declares these guests carries its own naming-debt
 footnote: kalmia's state backend migrated to `solidago-tfstate-*` keys
 (2026-07-08), so this repo's own state sits under a `solidago` prefix — an
