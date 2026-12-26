@@ -20,7 +20,7 @@ reformat() {
 
 # e2fsck's status is a set of flags. 4 means errors are left, so the image isn't
 # safe to mount. 8 can be a bad image or only a read that failed, so the mount
-# decides: a good image is never wiped. 64 and up are not e2fsck's flags (127 is
+# decides: an image that mounts is kept. 64 and up are not e2fsck's flags (127 is
 # "not found", 128 and up a signal).
 e2fsck -p "$img"
 rc=$?
