@@ -37,6 +37,26 @@
   register: pi_kiosk_hostkeys
   changed_when: "'generating' in pi_kiosk_hostkeys.stdout"
 
+# Turning passwords and root login off must not lock out whoever runs this.
+- name: Look for an SSH key for the user this play logs in as
+  ansible.builtin.shell: >-
+    test -n "${SUDO_USER:-}" &&
+    grep -qsE '^[^#[:space:]]' "$(getent passwd "$SUDO_USER" | cut -d: -f6)/.ssh/authorized_keys"
+  register: pi_kiosk_login_key
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: not (pi_kiosk_offline | bool)
+
+- name: Refuse to turn passwords off without one
+  ansible.builtin.assert:
+    that: pi_kiosk_login_key.rc == 0
+    fail_msg: >-
+      The user this play logs in as has no key in ~/.ssh/authorized_keys, or is
+      root. Log in as an ordinary user with an SSH key; the role is about to
+      turn off passwords and root login.
+  when: not (pi_kiosk_offline | bool)
+
 - name: SSH by key only (first match wins, so this sorts first)
   ansible.builtin.copy:
     dest: /etc/ssh/sshd_config.d/01-pi-kiosk.conf

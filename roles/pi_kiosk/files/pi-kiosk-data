@@ -12,13 +12,12 @@ mountpoint -q "$mnt" && exit 0
 mkdir -p "$mnt"
 [ -f "$img" ] || { echo "no $img; /data stays on the root filesystem" >&2; exit 0; }
 
-if ! e2fsck -p "$img"; then
-  rc=$?
-  # 1 and 2 mean "fixed"; anything above is not safe to mount.
-  if [ "$rc" -gt 2 ]; then
-    echo "e2fsck returned $rc; reformatting $img (cache lost)" >&2
-    mkfs.ext4 -q -F -L kiosk-data "$img"
-  fi
+# 1 and 2 mean "fixed"; anything above is not safe to mount.
+e2fsck -p "$img"
+rc=$?
+if [ "$rc" -gt 2 ]; then
+  echo "e2fsck returned $rc; reformatting $img (cache lost)" >&2
+  mkfs.ext4 -q -F -L kiosk-data "$img"
 fi
 
 mount -o loop,noatime "$img" "$mnt" || exit 1

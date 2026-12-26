@@ -12,7 +12,9 @@ on some of these cards is in [docs/pi-kiosk.md](../../docs/pi-kiosk.md).
 
 **An image holds secrets**: saved wifi, SSH host keys and any key the product
 put there. The scripts write to `CARD_DIR` (default `~/pi-images`, mode 0700).
-Never put an image on a share, a web server or GitHub.
+Never put an image on a shared folder, a web
+server or GitHub. `CARD_NAS` is for a private directory only its owner can read;
+the script creates it mode 0700 and the files 0600.
 
 ## Write a card
 

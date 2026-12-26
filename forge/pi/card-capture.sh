@@ -12,8 +12,9 @@
 #
 # AN IMAGE HOLDS THE PI'S SECRETS: saved wifi, SSH host keys and whatever keys
 # the product put there. It is written mode 0600 to CARD_DIR (default
-# ~/pi-images), and to CARD_NAS (user@host:/dir) if that is set. Never put one
-# on a share, a web server or GitHub. A --hook removes what must not leave the
+# ~/pi-images). CARD_NAS (user@host:/dir) also copies it to a private directory
+# there, 0700, for a backup. Never put one on a shared folder, a web server or
+# GitHub. A --hook removes what must not leave the
 # card, such as a tunnel key; if one fails, the image is deleted.
 #
 # --check adds a file to the copy's spot-check. CARD_SSH_OPTS adds ssh options
