@@ -1,0 +1,176 @@
+#!/usr/bin/env python3
+"""start-workflows: start GitHub workflows from this machine's timer (#483).
+
+GitHub's own `schedule` trigger can come many hours late, or not at all. A run
+started through the API begins at once. So a systemd timer on pub starts the
+workflows that somebody waits for, and each keeps its own schedule as a spare.
+
+  start-workflows           start every workflow on the list
+  start-workflows --check   start nothing: is the token good, when does it
+                            expire, and is each workflow there and switched on?
+
+It reads two files from $CREDENTIALS_DIRECTORY (systemd's LoadCredential=), or
+from /etc/start-workflows when that is not set. Both are written by hand on
+pub, root-only, and are never in this repository, which is public:
+
+  github-token   a fine-grained token: Actions, read and write, on the listed
+                 repositories and nothing else
+  targets        one workflow a line, started in this order:
+                 <owner>/<repo> <file>.yml [<branch>]     (branch: main)
+                 Blank lines and lines that start with # are skipped.
+
+The token is never printed. A line that is not in that form stops the run
+before anything is started. One workflow that fails does not stop the others.
+
+Exit 0 all well, 1 a workflow or the token failed, 2 not set up.
+"""
+
+import json
+import os
+import re
+import sys
+import time
+import urllib.error
+import urllib.request
+
+API = os.environ.get("START_WORKFLOWS_API", "https://api.github.com")
+TARGET = re.compile(
+    r"(?P<repo>[A-Za-z0-9-]+/(?!\.{1,2}(?:\s|$))[A-Za-z0-9._-]+)"
+    r"\s+(?P<file>[A-Za-z0-9_-][A-Za-z0-9._-]*\.ya?ml)"
+    r"(?:\s+(?P<ref>[A-Za-z0-9_][A-Za-z0-9._/-]*))?")
+TRIES = 4
+PAUSE = float(os.environ.get("START_WORKFLOWS_PAUSE", "20"))
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    """A renamed repository answers with a redirect. Following it would send
+    the token on and hide that the list is out of date."""
+
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+OPENER = urllib.request.build_opener(NoRedirect)
+
+
+class NotSetUp(Exception):
+    pass
+
+
+def read(name):
+    folder = os.environ.get("CREDENTIALS_DIRECTORY") or "/etc/start-workflows"
+    try:
+        with open(os.path.join(folder, name), encoding="utf-8") as handle:
+            text = handle.read().strip()
+    except (OSError, UnicodeDecodeError) as err:
+        raise NotSetUp(f"{name}: cannot be read ({type(err).__name__})") from None
+    if not text:
+        raise NotSetUp(f"{name}: empty")
+    return text
+
+
+def targets():
+    found = []
+    for number, line in enumerate(read("targets").splitlines(), 1):
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        match = TARGET.fullmatch(line)
+        if not match:
+            raise NotSetUp(f"targets: line {number} is not '<owner>/<repo> <file>.yml [<branch>]'")
+        found.append((match["repo"], match["file"], match["ref"] or "main"))
+    if not found:
+        raise NotSetUp("targets: names no workflow")
+    return found
+
+
+def token():
+    text = read("github-token")
+    if not re.fullmatch(r"[A-Za-z0-9_]+", text):
+        raise NotSetUp("github-token: does not look like a token")
+    return text
+
+
+def call(secret, method, path, body=None):
+    """(status, JSON or None, headers). Status 0 is a network failure. A
+    network failure or a 5xx is tried again; a refusal is not."""
+    request = urllib.request.Request(
+        API + path, method=method,
+        data=None if body is None else json.dumps(body).encode(),
+        headers={
+            "Authorization": f"Bearer {secret}",
+            "Accept": "application/vnd.github+json",
+            "Content-Type": "application/json",
+            "User-Agent": "start-workflows",
+        })
+    status, headers = 0, {}
+    for attempt in range(TRIES):
+        if attempt:
+            time.sleep(PAUSE * attempt)
+        try:
+            with OPENER.open(request, timeout=20) as answer:
+                raw = answer.read()
+                status, headers = answer.status, answer.headers
+            try:
+                return status, json.loads(raw) if raw else None, headers
+            except ValueError:
+                return status, None, headers
+        except urllib.error.HTTPError as err:
+            status, headers = err.code, err.headers
+            err.close()
+            if status < 500:
+                break
+        except OSError:   # DNS, refused, timeout; URLError is one of these
+            status, headers = 0, {}
+    return status, None, headers
+
+
+def words(status):
+    return {
+        0: "GitHub could not be reached",
+        401: "the token was refused: expired, revoked or mistyped",
+        403: "the token may not do this, or the rate limit is used up",
+        404: "not found, or the token does not cover this repository",
+        422: "GitHub will not start it: no such branch, no workflow_dispatch, or switched off",
+    }.get(status, "the repository was renamed or moved" if 300 <= status < 400 else "unexpected answer") + f" (HTTP {status})"
+
+
+def start(secret, wanted):
+    failed = 0
+    for repo, file, ref in wanted:
+        status, _, _ = call(secret, "POST", f"/repos/{repo}/actions/workflows/{file}/dispatches", {"ref": ref})
+        good = 200 <= status < 300
+        failed += not good
+        print(f"{repo} {file}: " + ("started" if good else f"NOT started: {words(status)}"), flush=True)
+    return failed
+
+
+def check(secret, wanted):
+    failed = 0
+    for index, (repo, file, _) in enumerate(wanted):
+        status, body, headers = call(secret, "GET", f"/repos/{repo}/actions/workflows/{file}")
+        if index == 0 and 200 <= status < 300:
+            print("token expires: " + (headers.get("github-authentication-token-expiration") or "no date given"))
+        state = body.get("state") if isinstance(body, dict) else None
+        good = status == 200 and state == "active"
+        failed += not good
+        print(f"{repo} {file}: " + ("there and switched on" if good else f"state {state}" if status == 200 else words(status)))
+    if not failed:
+        print("A read cannot show that the token may start a workflow. Start the service once to see that.")
+    return failed
+
+
+def main(argv):
+    if argv not in ([], ["--check"]):
+        print("usage: start-workflows [--check]", file=sys.stderr)
+        return 2
+    try:
+        wanted, secret = targets(), token()
+    except NotSetUp as err:
+        print(f"not set up: {err}", file=sys.stderr)
+        return 2
+    return 1 if (check if argv else start)(secret, wanted) else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

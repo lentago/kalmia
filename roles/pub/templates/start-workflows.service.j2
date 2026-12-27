@@ -1,0 +1,21 @@
+[Unit]
+Description=Start GitHub workflows that must not wait for GitHub's own schedule
+After=network-online.target
+Wants=network-online.target
+# Written by hand on pub (docs/pub.md). Until both are there, a run is skipped.
+ConditionFileNotEmpty={{ pub_start_workflows_dir }}/github-token
+ConditionFileNotEmpty={{ pub_start_workflows_dir }}/targets
+
+[Service]
+Type=oneshot
+# The program runs as a throwaway user and can read these two files and no
+# other secret on pub. They reach it through systemd, not through /etc.
+DynamicUser=yes
+LoadCredential=github-token:{{ pub_start_workflows_dir }}/github-token
+LoadCredential=targets:{{ pub_start_workflows_dir }}/targets
+Environment=PYTHONDONTWRITEBYTECODE=1
+NoNewPrivileges=yes
+ProtectHome=yes
+PrivateTmp=yes
+ExecStart=/usr/bin/python3 {{ pub_start_workflows_script_path }}
+TimeoutStartSec=30min

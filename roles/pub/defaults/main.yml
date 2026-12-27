@@ -77,6 +77,17 @@ pub_photo_inbox_max_requests: 20
 # waiting (claytonia#265), so this is what decides how soon one is seen.
 pub_photo_inbox_timer_oncalendar: "*-*-* *:03/10:00"
 
+# --- Workflow starter (kalmia#483) ------------------------------------------
+# GitHub's own `schedule` trigger can come many hours late, or not at all, so
+# start-workflows starts the workflows that somebody waits for. Which ones, and
+# with what token, is in /etc/start-workflows, written by hand on pub: the
+# list names private repositories, and this repository is public. With either
+# file missing the unit's conditions skip the run.
+pub_start_workflows_enabled: true
+pub_start_workflows_script_path: /usr/local/bin/start-workflows
+pub_start_workflows_dir: /etc/start-workflows
+pub_start_workflows_timer_oncalendar: "*-*-* 08:30:00 America/New_York"
+
 # --- brasenia checkout and 15-minute update (kalmia#140, #174) -------------------
 # The public brasenia repo, cloned credential-free (https) to
 # pub_brasenia_checkout; the viewport services below run from it.

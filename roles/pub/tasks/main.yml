@@ -207,6 +207,61 @@
   when: pub_photo_inbox_enabled
 
 # ---------------------------------------------------------------------------
+# Workflow starter (kalmia#483) — starts a hand-written list of GitHub
+# workflows each morning, because GitHub's own schedule can be hours late.
+# This block makes the root-only directory and never writes the list or the
+# token in it (docs/pub.md).
+# ---------------------------------------------------------------------------
+- name: Create the start-workflows directory (root-only)
+  ansible.builtin.file:
+    path: "{{ pub_start_workflows_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+  become: true
+  when: pub_start_workflows_enabled
+
+- name: Deploy the start-workflows script
+  ansible.builtin.copy:
+    src: start-workflows
+    dest: "{{ pub_start_workflows_script_path }}"
+    owner: root
+    group: root
+    mode: "0755"
+  become: true
+  when: pub_start_workflows_enabled
+
+- name: Deploy the start-workflows systemd service
+  ansible.builtin.template:
+    src: start-workflows.service.j2
+    dest: /etc/systemd/system/start-workflows.service
+    owner: root
+    group: root
+    mode: "0644"
+  become: true
+  when: pub_start_workflows_enabled
+
+- name: Deploy the start-workflows systemd timer
+  ansible.builtin.template:
+    src: start-workflows.timer.j2
+    dest: /etc/systemd/system/start-workflows.timer
+    owner: root
+    group: root
+    mode: "0644"
+  become: true
+  when: pub_start_workflows_enabled
+
+- name: Enable and start the start-workflows timer
+  ansible.builtin.systemd_service:
+    name: start-workflows.timer
+    daemon_reload: true
+    enabled: true
+    state: started
+  become: true
+  when: pub_start_workflows_enabled
+
+# ---------------------------------------------------------------------------
 # brasenia checkout and its 15-minute update (kalmia#140, #174). The viewport
 # services below run from this checkout; brasenia-update keeps it on main and
 # restarts them when it moves.

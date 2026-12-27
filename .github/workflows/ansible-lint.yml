@@ -48,6 +48,9 @@ jobs:
       - name: Photo inbox mirror copies only what it should (kalmia#473)
         run: python3 tests/photo-inbox-mirror.py
 
+      - name: Workflow starter sends only what its list says (kalmia#483)
+        run: python3 tests/start-workflows.py
+
       - name: Card flasher refuses the wrong disk (kalmia#477)
         run: tests/pi-cards.sh
 
