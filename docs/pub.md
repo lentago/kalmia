@@ -345,7 +345,7 @@ a list of workflows that somebody waits for, such as a daily check that raises
 an alarm.
 
 A listed workflow may keep a `schedule` of its own, as a spare. GitHub's timer
-fires whether or not this one did, so the workflow then runs twice on most days.
+does not know about this one, so on a day when both fire the workflow runs twice.
 A start that is tried again can also make a second run, when GitHub took the
 first and the answer was lost. List only workflows that may run twice.
 
