@@ -342,7 +342,12 @@ GitHub's own `schedule` trigger can start a run many hours late, or not at
 all, on a day when its status page shows nothing wrong. A run started through
 the API begins within a minute. So each morning `start-workflows.timer` starts
 a list of workflows that somebody waits for, such as a daily check that raises
-an alarm. Each workflow keeps its own `schedule`, as a spare.
+an alarm.
+
+A listed workflow may keep a `schedule` of its own, as a spare. GitHub's timer
+fires whether or not this one did, so the workflow then runs twice on most days.
+A start that is tried again can also make a second run, when GitHub took the
+first and the answer was lost. List only workflows that may run twice.
 
 - `/usr/local/bin/start-workflows` starts each workflow on the list, in order.
   One that fails does not stop the others. It tries again when GitHub cannot be
@@ -367,12 +372,12 @@ ssh pve4 'pct exec 114 -- sh -c "umask 077; cat > /etc/start-workflows/targets"'
 LIST
 ```
 
-**The token (manual; rotate every 90 days).** A fine-grained personal access
+**The token (manual; rotate every year).** A fine-grained personal access
 token of its own, not the one the viewport producers share. Resource owner:
 the account that owns the repositories. Repository access: **only select
 repositories**, the ones on the list. Permissions: **Actions, read and
 write**, and nothing else (GitHub adds Metadata, read). Name `start-workflows
-pub`, expiry **90 days**. From your own terminal, not through an agent:
+pub`, expiry **one year**. From your own terminal, not through an agent:
 
 ```bash
 read -rsp 'GitHub token: ' T && echo && printf '%s' "$T" | ssh pve4 \
@@ -396,7 +401,7 @@ Rotation record. Add a row each time:
 
 | Seeded | Expires |
 |---|---|
-| not yet | |
+| 2026-12-27 | 2027-12-27 05:00 UTC |
 
 **What the token could do if it leaked:** on the listed repositories only, it
 could start, cancel and re-run workflows, switch one off, and read or delete run logs
@@ -404,8 +409,10 @@ and artifacts. It cannot read or change code, issues or settings. Revoke it
 under GitHub → Settings → Developer settings → Fine-grained tokens.
 
 **When it stops.** The unit is marked failed, and nothing on pub says so
-anywhere else. The listed workflows are then back on GitHub's own schedule:
-late, but not gone. Look at it when you rotate the token:
+anywhere else. A listed workflow with a `schedule` of its own still runs, late.
+One without does not run until something else starts it, so let a workflow that
+keeps its own watch over the others. Look here when one of them has gone quiet,
+and when you rotate the token:
 
 ```bash
 ssh pve4 'pct exec 114 -- systemctl status start-workflows.service start-workflows.timer'

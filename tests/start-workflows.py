@@ -26,7 +26,7 @@ class Forge(HTTPServer):
 
     def __init__(self):
         super().__init__(("127.0.0.1", 0), Handler)
-        self.plan, self.seen = {}, []
+        self.plan, self.seen, self.silent = {}, [], set()   # silent: paths answered with no expiry
         threading.Thread(target=self.serve_forever, daemon=True).start()
 
 
@@ -41,7 +41,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(status)
         if 300 <= status < 400:
             self.send_header("Location", "/moved")
-        self.send_header("github-authentication-token-expiration", EXPIRY)
+        if self.path not in self.server.silent:
+            self.send_header("github-authentication-token-expiration", EXPIRY)
         self.send_header("Content-Length", str(len(raw)))
         self.end_headers()
         self.wfile.write(raw)
@@ -162,6 +163,16 @@ class StartWorkflows(unittest.TestCase):
         self.assertEqual({method for method, *_ in self.forge.seen}, {"GET"})
         self.write("targets", "me/one a.yml\n")
         self.assertEqual(self.run_it("--check").returncode, 0)
+
+    def test_check_shows_the_expiry_once_even_when_the_first_cannot_be_read(self):
+        self.write("targets", "me/gone a.yml\nme/one b.yml\nme/one c.yml\n")
+        self.forge.plan = {f"/repos/me/one/actions/workflows/{file}": [(200, {"state": "active"})] for file in ("b.yml", "c.yml")}
+        self.forge.silent = {"/repos/me/gone/actions/workflows/a.yml"}
+        done = self.run_it("--check")
+        self.assertEqual(done.returncode, 1)
+        self.assertEqual(done.stdout.count(EXPIRY), 1)
+        self.forge.silent = set(self.forge.plan) | self.forge.silent
+        self.assertIn("token expires: no date given", self.run_it("--check").stdout)
 
     def test_an_unknown_argument_starts_nothing(self):
         self.write("targets", "me/one a.yml\n")

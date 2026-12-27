@@ -3,7 +3,8 @@
 
 GitHub's own `schedule` trigger can come many hours late, or not at all. A run
 started through the API begins at once. So a systemd timer on pub starts the
-workflows that somebody waits for, and each keeps its own schedule as a spare.
+workflows that somebody waits for. A start that is tried again, or a workflow's
+own schedule, can make a second run: list only what may run twice.
 
   start-workflows           start every workflow on the list
   start-workflows --check   start nothing: is the token good, when does it
@@ -146,15 +147,15 @@ def start(secret, wanted):
 
 
 def check(secret, wanted):
-    failed = 0
-    for index, (repo, file, _) in enumerate(wanted):
+    failed, expiry = 0, None
+    for repo, file, _ in wanted:
         status, body, headers = call(secret, "GET", f"/repos/{repo}/actions/workflows/{file}")
-        if index == 0 and 200 <= status < 300:
-            print("token expires: " + (headers.get("github-authentication-token-expiration") or "no date given"))
+        expiry = expiry or headers.get("github-authentication-token-expiration")
         state = body.get("state") if isinstance(body, dict) else None
         good = status == 200 and state == "active"
         failed += not good
         print(f"{repo} {file}: " + ("there and switched on" if good else f"state {state}" if status == 200 else words(status)))
+    print(f"token expires: {expiry or 'no date given'}")
     if not failed:
         print("A read cannot show that the token may start a workflow. Start the service once to see that.")
     return failed
