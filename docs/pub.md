@@ -410,9 +410,10 @@ under GitHub → Settings → Developer settings → Fine-grained tokens.
 
 **When it stops.** The unit is marked failed, and nothing on pub says so
 anywhere else. A listed workflow with a `schedule` of its own still runs, late.
-One without does not run until something else starts it, so let a workflow that
-keeps its own watch over the others. Look here when one of them has gone quiet,
-and when you rotate the token:
+One without does not run until something else starts it. So if one of the listed
+workflows checks on the others, leave it a `schedule` of its own: it can then
+still report, late, that they have stopped. Look here when a listed workflow has
+gone quiet, and when you rotate the token:
 
 ```bash
 ssh pve4 'pct exec 114 -- systemctl status start-workflows.service start-workflows.timer'
