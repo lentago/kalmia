@@ -336,6 +336,81 @@ journalctl -u photo-inbox-mirror --since today
 ls /srv/photo-inbox/new /srv/photo-inbox/requests
 ```
 
+## Workflow starter (#483)
+
+GitHub's own `schedule` trigger can start a run many hours late, or not at
+all, on a day when its status page shows nothing wrong. A run started through
+the API begins within a minute. So each morning `start-workflows.timer` starts
+a list of workflows that somebody waits for, such as a daily check that raises
+an alarm. Each workflow keeps its own `schedule`, as a spare.
+
+- `/usr/local/bin/start-workflows` starts each workflow on the list, in order.
+  One that fails does not stop the others. It tries again when GitHub cannot be
+  reached or has an error, and not when GitHub refuses.
+- The time is `pub_start_workflows_timer_oncalendar`. If pub was down then, the
+  run comes when it is back up.
+- The service runs as a throwaway user and reads two files through systemd,
+  and no other secret on pub.
+- Toggle: `pub_start_workflows_enabled`. Setting it to `false` stops the role
+  managing it. To stop the timer: `systemctl disable --now start-workflows.timer`.
+
+The role makes `/etc/start-workflows` (`0700`) and never writes the files in
+it. The list names private repositories, and this repository is public. Until
+both files are there each run is skipped.
+
+**The list (manual).** One workflow a line, on `main` unless a branch is named.
+Each must have a `workflow_dispatch` trigger:
+
+```bash
+ssh pve4 'pct exec 114 -- sh -c "umask 077; cat > /etc/start-workflows/targets"' <<'LIST'
+<owner>/<repo> <file>.yml
+LIST
+```
+
+**The token (manual; rotate every 90 days).** A fine-grained personal access
+token of its own, not the one the viewport producers share. Resource owner:
+the account that owns the repositories. Repository access: **only select
+repositories**, the ones on the list. Permissions: **Actions, read and
+write**, and nothing else (GitHub adds Metadata, read). Name `start-workflows
+pub`, expiry **90 days**. From your own terminal, not through an agent:
+
+```bash
+read -rsp 'GitHub token: ' T && echo && printf '%s' "$T" | ssh pve4 \
+  'pct exec 114 -- sh -c "umask 077; cat > /etc/start-workflows/github-token"' ; unset T
+```
+
+Check both. This starts nothing, and prints when the token expires:
+
+```bash
+ssh pve4 'pct exec 114 -- /usr/local/bin/start-workflows --check'
+```
+
+Then start them once. Only this shows that the token may start a workflow:
+
+```bash
+ssh pve4 'pct exec 114 -- systemctl start start-workflows'
+ssh pve4 'pct exec 114 -- journalctl -u start-workflows -n 20 --no-pager'
+```
+
+Rotation record. Add a row each time:
+
+| Seeded | Expires |
+|---|---|
+| not yet | |
+
+**What the token could do if it leaked:** on the listed repositories only, it
+could start, cancel and re-run workflows, switch one off, and read or delete run logs
+and artifacts. It cannot read or change code, issues or settings. Revoke it
+under GitHub → Settings → Developer settings → Fine-grained tokens.
+
+**When it stops.** The unit is marked failed, and nothing on pub says so
+anywhere else. The listed workflows are then back on GitHub's own schedule:
+late, but not gone. Look at it when you rotate the token:
+
+```bash
+ssh pve4 'pct exec 114 -- systemctl status start-workflows.service start-workflows.timer'
+```
+
 ## brasenia viewport runtime (#140)
 
 pub also runs brasenia's long-running viewport programs
@@ -658,6 +733,7 @@ no-op for any consumer). Logs: `journalctl -u pub-signals`.
 1. `terraform apply` (recreates LXC 114 per `terraform/containers.tf`).
 2. Run the play (above) against the fresh container.
 3. Seed the rclone secret (above).
+   Write the workflow starter's list and token again ([above](#workflow-starter-483)).
 4. Confirm per the acceptance criteria in kalmia#54: the timer is active and
    a manual run exits 0 and populates `/srv/www/brief/`.
 5. Run the viewport health check (above): both brasenia services active and

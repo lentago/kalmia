@@ -1,0 +1,10 @@
+[Unit]
+Description=Start the listed GitHub workflows each morning
+
+[Timer]
+OnCalendar={{ pub_start_workflows_timer_oncalendar }}
+Persistent=true
+RandomizedDelaySec=60
+
+[Install]
+WantedBy=timers.target
