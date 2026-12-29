@@ -29,8 +29,8 @@ minecraft_runner_home: /opt/minecraft-ci
 # Staged on the NAS (read-only mount): the Bedrock Dedicated Server can't be
 # downloaded by script, so it is downloaded by hand and pinned here.
 minecraft_runner_staging: /srv/minecraft-ci
-minecraft_runner_bds_version: "1.26.63.1"
-minecraft_runner_bds_sha256: b40b04c8f5a7c42a19ee685c22fc593e66116b9c22741b8c75489306b252ff62
+minecraft_runner_bds_version: "1.26.71.1"
+minecraft_runner_bds_sha256: dfc2a3ff333d486442b774afac16ea1ef45bdb6f52bdd894add89573fbba2bb6
 # Bedrock block schema (Mojang/bedrock-samples), for Java -> Bedrock names.
 minecraft_runner_blocks_sha256: 1e693c37f0d024ff9d9298e80b108d3809d8144ec4116a36212caf8b63eae2e4
 

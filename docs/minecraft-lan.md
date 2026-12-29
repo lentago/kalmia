@@ -126,6 +126,11 @@ themselves, so when they move to a new Bedrock release:
 3. Re-run the playbook here (below). The new version unpacks beside the old one
    and the server restarts on it with the same worlds.
 
+Before step 3, back up the running world: `make lan-backup` in
+`cpitzi/minecraft-builds`, on xws. To go back to an older version, restore the
+world from that backup. Don't reopen a world with the old server once the new
+one has opened it.
+
 ## Build / rebuild
 
 1. **Allowlist:** its one mount (the staging share, read-only) is in
