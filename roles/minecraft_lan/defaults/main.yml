@@ -13,8 +13,8 @@ minecraft_lan_home: /opt/bedrock
 # script. Keep in step with minecraft_runner_bds_version/_sha256: clients only
 # join a server of their own version, and the tablets update themselves.
 minecraft_lan_staging: /srv/minecraft-ci
-minecraft_lan_bds_version: "1.26.63.1"
-minecraft_lan_bds_sha256: b40b04c8f5a7c42a19ee685c22fc593e66116b9c22741b8c75489306b252ff62
+minecraft_lan_bds_version: "1.26.71.1"
+minecraft_lan_bds_sha256: dfc2a3ff333d486442b774afac16ea1ef45bdb6f52bdd894add89573fbba2bb6
 
 # The announcement: JSON naming one .mcworld (next to it), its SHA-256, a slug
 # and the title shown in the LAN list.
