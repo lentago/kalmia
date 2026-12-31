@@ -15,7 +15,7 @@ locals {
     platform  = "Shared services: observability, web, automation"
     ci        = "GitHub Actions runners"
     k8s       = "k3s cluster nodes"
-    minecraft = "The LAN Minecraft server"
+    minecraft = "The LAN Minecraft servers"
   }
 
   # Rule: class ci_runner goes to `ci`; otherwise the pool comes from `area`.
@@ -55,6 +55,7 @@ locals {
     minecraft_runner_2 = proxmox_virtual_environment_container.minecraft_runner_2.vm_id
     minecraft_runner_3 = proxmox_virtual_environment_container.minecraft_runner_3.vm_id
     minecraft_lan      = proxmox_virtual_environment_container.minecraft_lan.vm_id
+    minecraft_java     = proxmox_virtual_environment_container.minecraft_java.vm_id
     kiosk_sim          = proxmox_virtual_environment_container.kiosk_sim.vm_id
     pm_publish         = proxmox_virtual_environment_container.pm_publish.vm_id
   }

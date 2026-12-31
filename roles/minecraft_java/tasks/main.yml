@@ -1,0 +1,166 @@
+---
+# ============================================================================
+# minecraft_java — downloads the pinned Java runtime and the pinned Minecraft
+# Java Edition server, each into a path named for its version, and installs
+# minecraft-java.service, whose console is a FIFO. The world, the settings and
+# the player lists live in data/, outside both, so an upgrade keeps them.
+# ============================================================================
+- name: Install the server's dependencies
+  ansible.builtin.apt:
+    name:
+      - ca-certificates
+      - tar
+      - gzip
+      # ss, to see who holds the server port.
+      - iproute2
+    state: present
+    update_cache: true
+  become: true
+
+- name: Create the server user
+  ansible.builtin.user:
+    name: "{{ minecraft_java_user }}"
+    system: true
+    home: "{{ minecraft_java_home }}"
+    create_home: false
+    shell: /usr/sbin/nologin
+  become: true
+
+- name: Ensure the server directories exist
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: "{{ minecraft_java_user }}"
+    group: "{{ minecraft_java_user }}"
+    mode: "0755"
+  loop:
+    - "{{ minecraft_java_home }}"
+    - "{{ minecraft_java_home }}/data"
+    - "{{ minecraft_java_home }}/jars"
+    - "{{ minecraft_java_home }}/jre-{{ minecraft_java_jre_version }}"
+  become: true
+
+# --------------------------------------------------------------- the runtime
+- name: Download the Java runtime {{ minecraft_java_jre_version }}
+  ansible.builtin.get_url:
+    url: "{{ minecraft_java_jre_url }}"
+    dest: "{{ minecraft_java_home }}/jars/temurin-jre-{{ minecraft_java_jre_version }}.tar.gz"
+    checksum: "sha256:{{ minecraft_java_jre_sha256 }}"
+    owner: "{{ minecraft_java_user }}"
+    group: "{{ minecraft_java_user }}"
+    mode: "0644"
+  become: true
+
+- name: Unpack the Java runtime {{ minecraft_java_jre_version }}
+  ansible.builtin.unarchive:
+    src: "{{ minecraft_java_home }}/jars/temurin-jre-{{ minecraft_java_jre_version }}.tar.gz"
+    dest: "{{ minecraft_java_home }}/jre-{{ minecraft_java_jre_version }}"
+    remote_src: true
+    # The archive holds one top directory named for the build.
+    extra_opts: [--strip-components=1]
+    owner: "{{ minecraft_java_user }}"
+    group: "{{ minecraft_java_user }}"
+    creates: "{{ minecraft_java_home }}/jre-{{ minecraft_java_jre_version }}/bin/java"
+  become: true
+
+- name: Point the runtime path at this version
+  ansible.builtin.file:
+    src: "{{ minecraft_java_home }}/jre-{{ minecraft_java_jre_version }}"
+    dest: "{{ minecraft_java_home }}/jre"
+    state: link
+    owner: "{{ minecraft_java_user }}"
+    group: "{{ minecraft_java_user }}"
+  become: true
+  notify: Restart the Minecraft Java server
+
+# ---------------------------------------------------------------- the server
+- name: Download the server {{ minecraft_java_version }}
+  ansible.builtin.get_url:
+    url: "{{ minecraft_java_server_url }}"
+    dest: "{{ minecraft_java_home }}/jars/server-{{ minecraft_java_version }}.jar"
+    checksum: "sha256:{{ minecraft_java_server_sha256 }}"
+    owner: "{{ minecraft_java_user }}"
+    group: "{{ minecraft_java_user }}"
+    mode: "0644"
+  become: true
+
+- name: Point the server path at this version
+  ansible.builtin.file:
+    src: "{{ minecraft_java_home }}/jars/server-{{ minecraft_java_version }}.jar"
+    dest: "{{ minecraft_java_home }}/server.jar"
+    state: link
+    owner: "{{ minecraft_java_user }}"
+    group: "{{ minecraft_java_user }}"
+  become: true
+  notify: Restart the Minecraft Java server
+
+- name: Agree to the Minecraft EULA
+  ansible.builtin.copy:
+    content: |
+      # Written by kalmia's minecraft_java role (minecraft_java_eula). eula=true
+      # is agreement to the Minecraft EULA: https://aka.ms/MinecraftEULA
+      eula=true
+    dest: "{{ minecraft_java_home }}/data/eula.txt"
+    owner: "{{ minecraft_java_user }}"
+    group: "{{ minecraft_java_user }}"
+    mode: "0644"
+  become: true
+  when: minecraft_java_eula | bool
+  notify: Restart the Minecraft Java server
+
+- name: Set the server properties this role owns
+  ansible.builtin.lineinfile:
+    path: "{{ minecraft_java_home }}/data/server.properties"
+    regexp: "^{{ item.key | regex_escape }}="
+    line: "{{ item.key }}={{ item.value }}"
+    create: true
+    owner: "{{ minecraft_java_user }}"
+    group: "{{ minecraft_java_user }}"
+    mode: "0644"
+  loop: "{{ minecraft_java_properties | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  become: true
+  notify: Restart the Minecraft Java server
+
+# ---------------------------------------------------------------- the service
+- name: Install the systemd unit
+  ansible.builtin.template:
+    src: minecraft-java.service.j2
+    dest: /etc/systemd/system/minecraft-java.service
+    mode: "0644"
+  become: true
+  register: minecraft_java_unit
+  notify: Restart the Minecraft Java server
+
+- name: Reload systemd after a unit change
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+  become: true
+  when: minecraft_java_unit.changed
+
+- name: Restart the server now if anything it reads changed
+  ansible.builtin.meta: flush_handlers
+
+- name: Enable and start the server
+  ansible.builtin.systemd_service:
+    name: minecraft-java.service
+    enabled: true
+    state: started
+  become: true
+
+# The first start also creates the world.
+- name: Wait for the server to take connections
+  ansible.builtin.wait_for:
+    port: "{{ minecraft_java_properties['server-port'] | int }}"
+    timeout: 300
+
+- name: Read the server's last start from the journal
+  ansible.builtin.command: journalctl -u minecraft-java.service -g "Starting minecraft server version|Done \(" -n 2 -o cat --no-pager
+  register: minecraft_java_started
+  changed_when: false
+  become: true
+
+- name: Show what the server is doing
+  ansible.builtin.debug:
+    msg: "{{ minecraft_java_started.stdout_lines }}"

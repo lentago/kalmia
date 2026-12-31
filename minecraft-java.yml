@@ -1,0 +1,20 @@
+---
+# ============================================================================
+# Provision the minecraft-java LXC (131, pve3) — a Minecraft Java Edition
+# server for the LAN (#491). Self-provisioning, same as minecraft-lan.yml: run
+# this ON the container.
+#
+#   ansible-playbook -i inventory/hosts.yml minecraft-java.yml
+#
+# The guest is created by terraform/minecraft-java.tf (CI apply-on-merge). A
+# changed setting or version restarts the server, so run it while nobody is
+# playing. See docs/minecraft-java.md.
+# ============================================================================
+- name: Provision the LAN Java Edition server
+  hosts: all
+  gather_facts: true
+  become: false
+
+  roles:
+    - role: minecraft_java
+      tags: [minecraft_java]
