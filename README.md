@@ -327,16 +327,7 @@ Bedrock Dedicated Server that LAN clients join as an added server, serving the
 world the pub.lan worlds page announces — see
 [`docs/minecraft-lan.md`](docs/minecraft-lan.md).
 
-The seventh is bare metal
-([#449](https://github.com/lentago/kalmia/issues/449)): the restore bench (the
-NUC at `192.168.139.8`, formerly the cluster node `pve`) restores one neptune
-backup a night onto a bridge with no uplink, boots it and records how long each
-step took. `forge/restore-bench/` builds its automated-install ISO from a
-committed answer file, and `restore-bench.yml` + the `restore_bench` role
-configure the host and its nightly drill. See
-[`docs/restore-bench.md`](docs/restore-bench.md).
-
-The eighth is a Raspberry Pi
+The seventh is a Raspberry Pi
 ([#476](https://github.com/lentago/kalmia/issues/476)). `forge/pi/` writes,
 captures and builds SD cards for any Pi, and `pi-kiosk.yml` + the `pi_kiosk`
 role make one a screen that boots to a single web page. The page itself belongs
