@@ -24,7 +24,9 @@ under "LAN worlds" by itself; only a game opened with **Open to LAN** does.
 runs on one thread and lags when it has to wait for a core. pve4 has the memory
 but its cores are the busy ones: the stream encoder, the agent workers and two
 CI runners. pve3 runs Home Assistant and one CI runner and is otherwise idle.
-The guest is capped at four cores, so it can't starve Home Assistant.
+Home Assistant keeps its share there: this guest is capped at four of pve3's
+six cores and carries the same CPU weight as VM 100 (`cpu_units` 100, where
+the CI runner has 50), so when both are busy Home Assistant still gets its two.
 
 ## The world
 
@@ -35,9 +37,14 @@ builds.
 
 The world exists only in this guest. Two things protect it:
 
-- **Backups.** `guests-weekly` takes the whole guest every Sunday. To restore
-  the world alone, restore the guest's dump to a spare VMID and copy
-  `data/world` across with the server stopped.
+- **Backups.** `guests-weekly` takes the whole guest every Sunday. The dump is
+  a snapshot of a running server, not coordinated with a world save: a chunk
+  being written at that moment can come back damaged, and anything since the
+  last autosave is missing. It is the fallback for a lost guest. The stop-first
+  copy below is the only one sure to be consistent, so take it before anything
+  risky (an upgrade, a rebuild). To restore the world alone from a dump,
+  restore it to a spare VMID and copy `data/world` across with the server
+  stopped.
 - **The destroy guard.** The resource carries `prevent_destroy`, so a plan that
   would replace the guest fails instead of deleting it
   ([`terraform/README.md`](../terraform/README.md), § Destroy guards).

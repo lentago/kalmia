@@ -34,9 +34,10 @@ minecraft_java_heap_min: 1G
 minecraft_java_heap_max: 4G
 
 # The server refuses to start until eula.txt says eula=true, which is agreement
-# to the Minecraft EULA (https://aka.ms/MinecraftEULA). true writes that line on
-# the operator's behalf: he asked for this server (#491). false leaves eula.txt
-# alone, and a server that has never been agreed for stays down.
+# to the Minecraft EULA (https://aka.ms/MinecraftEULA). true writes that line,
+# and with it the operator's agreement: this server exists at his request
+# (#491). false leaves eula.txt alone, and a server that has never been agreed
+# for stays down.
 minecraft_java_eula: true
 
 # Lines this role owns in server.properties; the server writes the rest with

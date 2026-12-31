@@ -11,8 +11,6 @@
       - ca-certificates
       - tar
       - gzip
-      # ss, to see who holds the server port.
-      - iproute2
     state: present
     update_cache: true
   become: true
