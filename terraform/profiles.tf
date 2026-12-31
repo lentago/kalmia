@@ -389,6 +389,21 @@ locals {
       docs       = "`docs/minecraft-lan.md`"
       backup_job = null
     }
+    minecraft_java = {
+      name       = "minecraft-java"
+      class      = "service"
+      vm         = false
+      file       = "minecraft-java.tf"
+      tier       = "standard"
+      area       = "minecraft"
+      backup     = "weekly"
+      flags      = []
+      purpose    = "Minecraft Java Edition server for the LAN: Java clients add it by address (Multiplayer → Add Server, 192.168.139.41, port 25565). One persistent world, kept in the guest. Provisioned by minecraft-java.yml (#491)."
+      address    = "192.168.139.41 (static, in the DHCP pool, with a Firewalla reservation)"
+      restart    = "`pct reboot 131` on pve3, only while nobody is playing"
+      docs       = "`docs/minecraft-java.md`"
+      backup_job = null
+    }
     kiosk_sim = {
       name       = "kiosk-sim"
       class      = "service"

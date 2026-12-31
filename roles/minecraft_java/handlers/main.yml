@@ -1,0 +1,8 @@
+---
+# A restart goes through the unit's ExecStop, which saves the world first. It
+# still drops anyone who is playing: run the play while the server is empty.
+- name: Restart the Minecraft Java server
+  ansible.builtin.systemd_service:
+    name: minecraft-java.service
+    state: restarted
+  become: true

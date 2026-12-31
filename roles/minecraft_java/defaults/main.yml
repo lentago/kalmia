@@ -1,0 +1,67 @@
+---
+# ============================================================================
+# minecraft_java — a Minecraft Java Edition server on LXC 131 (pve3, #491) that
+# Java clients on the LAN add by address. One persistent world, kept in the
+# guest. See docs/minecraft-java.md.
+# ============================================================================
+minecraft_java_user: minecraft
+# data/ is the server's working directory: the world, server.properties, the
+# player lists and the logs. jars/ and jre-<version>/ hold what this role
+# downloads, one copy per version, so an upgrade keeps the world.
+minecraft_java_home: /opt/minecraft
+
+# The server, from Mojang's own download host. Clients join only a server of
+# their own version, and the launcher lets a player pick one, so this pin
+# decides what the household plays. The URL comes from the version's entry in
+# https://piston-meta.mojang.com/mc/game/version_manifest_v2.json
+# (downloads.server). Mojang publishes its SHA-1 there, which is also the hex
+# string in the URL; the SHA-256 below is of that same file.
+minecraft_java_version: "26.4.1"
+minecraft_java_server_url: https://piston-data.mojang.com/v1/objects/20079a472e74225dc17f924ae69eb7710b372f58/server.jar
+minecraft_java_server_sha256: ca9ff6a1b27e603d4abb3660eb00884019675471f8cfe99a4f4659d2c79ffa96
+
+# 26.x needs Java 25 (javaVersion.majorVersion in the same entry). Debian 12
+# packages nothing newer than 17, so the runtime is Eclipse Temurin's JRE
+# (https://adoptium.net/temurin/releases, Linux x64, JRE; its page lists the
+# SHA-256).
+minecraft_java_jre_version: "25.0.5.1+2"
+minecraft_java_jre_url: https://github.com/adoptium/temurin25-binaries/releases/download/jdk-25.0.5.1%2B2/OpenJDK25U-jre_x64_linux_hotspot_25.0.5.1_2.tar.gz
+minecraft_java_jre_sha256: 2edef9e4f81ec5ee426d023336d4cfbd7b4644e99884e7a73a6a867b70b17acf
+
+# The JVM's heap. The guest has 6 GiB (terraform/minecraft-java.tf), and the
+# JVM needs room beyond its heap; keep the two in step.
+minecraft_java_heap_min: 1G
+minecraft_java_heap_max: 4G
+
+# The server refuses to start until eula.txt says eula=true, which is agreement
+# to the Minecraft EULA (https://aka.ms/MinecraftEULA). true writes that line,
+# and with it the operator's agreement: this server exists at his request
+# (#491). false leaves eula.txt alone, and a server that has never been agreed
+# for stays down.
+minecraft_java_eula: true
+
+# Lines this role owns in server.properties; the server writes the rest with
+# its defaults on first start and keeps these. It rewrites the file as a Java
+# properties file, which escapes ":", "=", "#" and "!" in values: a value with
+# one of those would change on every play, so don't use them here.
+minecraft_java_properties:
+  motd: Home server (Java)
+  gamemode: survival
+  difficulty: easy
+  max-players: "8"
+  # Each player signs in with their own Microsoft account (needs the WAN).
+  online-mode: "true"
+  # 26.4 ships with the whitelist on, which refuses every player not listed in
+  # whitelist.json. Who may join is decided by who can reach the server: a
+  # device on the main LAN (192.168.139.0/24); nothing is port-forwarded. The
+  # same decision as minecraft-lan's allowlist.
+  white-list: "false"
+  enforce-whitelist: "false"
+  # The stock 16 lets only operators build near the spawn point, and a new
+  # server has no operators.
+  spawn-protection: "0"
+  server-port: "25565"
+  # Console commands go through the FIFO (docs/minecraft-java.md), so neither
+  # remote console is needed.
+  enable-rcon: "false"
+  management-server-enabled: "false"

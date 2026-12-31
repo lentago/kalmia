@@ -1,0 +1,29 @@
+# {{ ansible_managed }}
+# Minecraft Java Edition server for the LAN (kalmia #491).
+[Unit]
+Description=Minecraft Java Edition server (LAN)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User={{ minecraft_java_user }}
+Group={{ minecraft_java_user }}
+WorkingDirectory={{ minecraft_java_home }}/data
+RuntimeDirectory=minecraft
+ExecStartPre=/usr/bin/mkfifo -m 0600 /run/minecraft/console
+# Stdin is a FIFO opened read-write, so it never reaches EOF and anything
+# written to it is a console command: echo "list" > /run/minecraft/console
+ExecStart=/bin/sh -c 'exec {{ minecraft_java_home }}/jre/bin/java -Xms{{ minecraft_java_heap_min }} -Xmx{{ minecraft_java_heap_max }} -jar {{ minecraft_java_home }}/server.jar --nogui <> /run/minecraft/console'
+# "stop" saves the world and exits; wait for that before systemd moves on. The
+# FIFO is opened read-write here too, so this can't block if the server has
+# already gone.
+ExecStop=/bin/sh -c 'echo stop 1<> /run/minecraft/console; while kill -0 "$$MAINPID" 2>/dev/null; do sleep 1; done'
+TimeoutStopSec=120
+# The JVM's exit status when systemd's SIGTERM, not the console, ends it; the
+# server saves the world on that path too.
+SuccessExitStatus=143
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
