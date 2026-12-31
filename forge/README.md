@@ -19,7 +19,6 @@ the ones already shipping.
 | **runner** | `claytonia-runner` — bullpen worker LXC template | **shipping** (`runner/`) |
 | container | (generic OCI/LXC base) | future |
 | server / VM | Proxmox VM template, later an AMI | future |
-| host install | `restore-bench` — Proxmox VE automated-install ISO for the restore bench | **built locally, never published** (`restore-bench/`; [docs](../docs/restore-bench.md)) |
 | Raspberry Pi card | any Pi image; a kiosk from `pi-kiosk.yml` | **built locally, never published**: images hold secrets (`pi/`; [docs](pi/README.md)) |
 | workstation | the Ansible profiles (repo root) | existing, pre-forge |
 

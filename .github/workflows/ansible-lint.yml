@@ -42,9 +42,6 @@ jobs:
       - name: Claude footer, its settings merge and link patterns
         run: python3 tests/claude-footer.py
 
-      - name: Restore bench drill keeps restored guests isolated (kalmia#449)
-        run: python3 tests/restore-bench-drill.py
-
       - name: Photo inbox mirror copies only what it should (kalmia#473)
         run: python3 tests/photo-inbox-mirror.py
 

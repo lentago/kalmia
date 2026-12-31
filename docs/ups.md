@@ -1,7 +1,7 @@
 # UPS monitoring
 
-neptune's CyberPower CP1500 (USB to neptune) protects neptune, the cluster
-nodes pve3, pve4 and pve5, and the restore bench. neptune's upsd (run by UGOS)
+neptune's CyberPower CP1500 (USB to neptune) protects neptune and the cluster
+nodes pve3, pve4 and pve5. neptune's upsd (run by UGOS)
 is the NUT primary. Every PVE host is a NUT **secondary** that shuts down when
 the primary raises FSD on a low battery.
 
@@ -10,7 +10,7 @@ the primary raises FSD on a low battery.
 | upsd, the driver, the UPS name (`ups0`), `upsd.conf` | neptune, `/etc/nut/` | UGOS's UPS settings (the UI rewrites these files on save) |
 | kalmia's secondary user, `kalmia-upsmon` | a marked block in neptune's `/etc/nut/upsd.users` | `neptune.yml` → `neptune` role (`--tags nut`) |
 | that user's password | neptune, `/etc/kalmia/nut-upsmon.secret` (root, 0600), outside `/etc/nut` so a UGOS save cannot change it | created once by the `neptune` role |
-| the NUT client: `nut.conf`, `upsmon.conf`, `nut-monitor` | each PVE host | `nut_client` role, through `pve-host.yml` (`pve_host`) and `restore-bench.yml` (`restore_bench`) |
+| the NUT client: `nut.conf`, `upsmon.conf`, `nut-monitor` | each PVE host | `nut_client` role, through `pve-host.yml` (`pve_host`) |
 
 The password goes from neptune's file into each client's `upsmon.conf` (0640
 root:nut) at apply time, under `no_log`. It is never in the repo or on a
@@ -21,7 +21,6 @@ workstation.
 ```bash
 ansible-playbook -i neptune.local, -u cpitzi neptune.yml --tags nut
 ansible-playbook -i pve3,pve4,pve5, -u root pve-host.yml
-ansible-playbook -i 192.168.139.8, -u root restore-bench.yml
 ```
 
 neptune goes first: the clients read the password from it. Each client's run
@@ -44,6 +43,7 @@ no longer serves `ups0`. Those are the two ways UGOS has broken monitoring.
 - **2026-09-03 to 2026-11-29:** upsd on neptune refused LAN connections, and every node logged `connect failed: Connection refused`.
 - **2026-11-29 13:24:** a UGOS save rewrote `/etc/nut`. It renamed the UPS from `cyberpower` to `ups0` and replaced the `upsmon` user the nodes logged in with by a single `nut` master account.
 - **2026-12-09:** the nodes' hand-made `MONITOR` lines were still failing when the restore bench (#449) found it. That night kalmia took over the client config, and neptune gained a dedicated secondary user. All four clients logged in.
+- **2026-12-31:** the restore bench was retired (#489), which leaves the three cluster nodes as kalmia's clients. The bench's host keeps its NUT login until it is reinstalled, so `upsc -c` lists a fourth monitor until then.
 
 Nothing alerted in those three months. An alert on monitor login failures is
 tracked separately.

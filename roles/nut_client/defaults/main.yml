@@ -1,7 +1,7 @@
 ---
 # ============================================================================
 # nut_client: a NUT secondary of neptune's UPS (#459, docs/ups.md). Used by
-# pve_host (the cluster nodes) and restore_bench.
+# pve_host (the cluster nodes).
 # ============================================================================
 
 # The UPS as neptune's upsd names it (`upsc -l 192.168.139.6`). UGOS renamed it
