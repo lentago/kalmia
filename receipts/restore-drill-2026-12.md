@@ -44,6 +44,6 @@
 
 The restore bench was retired on 2026-12-31 ([kalmia#489](https://github.com/lentago/kalmia/issues/489)), so this is its only receipt. It is the file the bench wrote, unchanged above this section.
 
-- **The two failures are one guest.** VM 121 (Fedora) restored and booted both times and its guest agent answered. SELinux then refused the agent's `systemctl is-system-running` query ("Access denied"), and the probe counts an unreadable systemd state as a failure. Neither run shows a bad archive.
+- **The two failures are one guest.** VM 121 restored and booted both times and its guest agent answered. SELinux then refused the agent's `systemctl is-system-running` query ("Access denied"), and the probe counts an unreadable systemd state as a failure. Neither run shows a bad archive.
 - **Every other covered guest restored and booted from its newest archive**, twelve guests in all, nine of them twice.
 - **The drill's code** is in this repository's history. It was last present at commit `86d36ae` (`roles/restore_bench/`, `restore-bench.yml`, `forge/restore-bench/`, `docs/restore-bench.md`).

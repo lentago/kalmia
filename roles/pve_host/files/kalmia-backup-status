@@ -66,6 +66,8 @@ def read_nas(path, now):
             frag = json.load(f)
     except (OSError, ValueError):
         return None
+    if not isinstance(frag, dict):
+        return None
     gen = frag.get("generated_at")
     try:
         age = now - datetime.datetime.strptime(gen, "%Y-%m-%dT%H:%M:%SZ").replace(
