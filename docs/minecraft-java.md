@@ -1,41 +1,93 @@
-# minecraft-java — Java Edition server for the LAN (LXC 131, pve3)
+# minecraft-java — Java Edition servers for the LAN (LXC 131 and 132, pve3)
 
-A Minecraft Java Edition server for the household's Java clients (#491). The
-two editions don't mix: a Java client can't join the Bedrock server
+Two Minecraft Java Edition servers for the household's Java clients (#491,
+#494). The two editions don't mix: a Java client can't join the Bedrock server
 ([`minecraft-lan`](minecraft-lan.md), LXC 125), and the Bedrock tablets can't
-join this one.
+join these. A vanilla server plays one world at a time, so two worlds that
+should both be up take two servers.
 
-**How clients join: add it as a server.** In Minecraft Java Edition,
-**Multiplayer → Add Server**, server address `192.168.139.41`. The client has
-to run the server's version (`minecraft_java_version`, 26.4.1 today): pick it
-under **Installations** in the launcher. A dedicated server never shows up
-under "LAN worlds" by itself; only a game opened with **Open to LAN** does.
+**How clients join: add each as a server.** In Minecraft Java Edition,
+**Multiplayer → Add Server**, server address `192.168.139.41` or
+`192.168.139.40`. The client has to run the servers' version
+(`minecraft_java_version`, 26.4.1 today): pick it under **Installations** in
+the launcher. A dedicated server never shows up under "LAN worlds" by itself;
+only a game opened with **Open to LAN** does. Each server's line in the list
+shows the name of the world it is playing.
 
 | | |
 |---|---|
-| Guest | LXC 131 `minecraft-java`, pve3, 192.168.139.41, Debian 12, 4c / 6 GiB / 24 GB |
+| Guests | LXC 131 `minecraft-java`, 192.168.139.41, and LXC 132 `minecraft-java-2`, 192.168.139.40. Both pve3, Debian 12, 4c / 6 GiB / 24 GB |
 | Defined in | [`terraform/minecraft-java.tf`](../terraform/minecraft-java.tf) (CI apply-on-merge) |
-| Provisioned by | `minecraft-java.yml` + the `minecraft_java` role |
+| Provisioned by | `minecraft-java.yml` + the `minecraft_java` role, the same for both, with no per-host variable |
 | Server | `/opt/minecraft/server.jar` → `jars/server-<version>.jar`; `/opt/minecraft/jre` → `jre-<version>`; user `minecraft`; `minecraft-java.service` |
-| World and settings | `/opt/minecraft/data`: `world/`, `server.properties`, `ops.json`, `logs/` |
+| Worlds and settings | `/opt/minecraft/data`: `world/` (the guest's own), one folder per published copy, `server.properties`, `ops.json`, `logs/` |
+| Which world it plays | `minecraft-java-sync.timer`, from an announcement on pub.lan (below) |
 | Port | TCP 25565. LAN only (nothing is forwarded) |
 
-**Why pve3 and not beside the Bedrock server on pve4.** The server's tick loop
+**Why pve3 and not beside the Bedrock server on pve4.** A server's tick loop
 runs on one thread and lags when it has to wait for a core. pve4 has the memory
 but its cores are the busy ones: the stream encoder, the agent workers and two
 CI runners. pve3 runs Home Assistant and one CI runner and is otherwise idle.
-Home Assistant keeps its share there: this guest is capped at four of pve3's
+Home Assistant keeps its share there: each guest is capped at four of pve3's
 six cores and carries the same CPU weight as VM 100 (`cpu_units` 100, where
-the CI runner has 50), so when both are busy Home Assistant still gets its two.
+the CI runner has 50), so when all are busy Home Assistant still gets its
+share. Both servers' caps together exceed the node's cores. That has not been
+seen under load: nobody has played on both at once yet.
 
-## The world
+## Which world a server plays
 
-One persistent world, in `/opt/minecraft/data/world`. The server creates it on
-its first start, from a random seed. Nothing announces or replaces it: unlike
-the Bedrock server, this one is for playing, not for showing the published
-builds.
+Each guest has **a world of its own**, `/opt/minecraft/data/world`, which the
+server creates on its first start on it, from a random seed. It is persistent:
+nothing replaces it.
 
-The world exists only in this guest. Two things protect it:
+A server can play **a published world** instead. Every minute
+`minecraft-java-sync` reads an announcement named for the guest's hostname,
+`http://pub.lan/minecraft/java/<hostname>.json`
+(`minecraft_java_announce_url`). The private build repo writes it, which keeps
+world names out of this public one. It says one of two things:
+
+```json
+{"slug": "Some-World", "title": "Some World", "file": "Some-World.zip",
+ "sha256": "<64 hex>", "gamemode": "creative", "difficulty": "peaceful"}
+```
+
+```json
+{"own": true}
+```
+
+- **A published world.** The zip sits beside the announcement and holds a world
+  folder's contents, `level.dat` at its top. The script downloads it, checks
+  the SHA-256, unpacks it into `data/<slug>-<first 8 of the hash>`, and sets
+  four lines of `server.properties`: `level-name`, `motd` (the title),
+  `gamemode` and `difficulty`. Then it restarts the server.
+- **`{"own": true}`** sends the server back to `data/world`, played as
+  `minecraft_java_own_world` says (survival, easy).
+- **No announcement** changes nothing. A missing file, pub.lan down and the
+  share behind it unmounted all look alike, so none of them is an instruction:
+  a server on a published world stays on it.
+
+Three rules hold for every change:
+
+- **It waits while anyone is playing.** The script asks the console for the
+  player count and changes worlds only on a confirmed zero. An unknown count
+  keeps the change pending. There is no override: to switch sooner, ask the
+  players off, and the next tick makes the change.
+- **A stopped server stays stopped.** The script sets it up for the announced
+  world and leaves it down, so the stop-first copy below is never interrupted.
+- **The guest's own world is never written.** Published copies are separate
+  folders. Earlier copies are kept, so going back to a world resumes it where
+  it was left, and a new release of a world (a new hash) starts a fresh copy.
+  Nothing prunes old copies: remove them by hand when the disk needs it.
+
+`journalctl -u minecraft-java-sync -n 5 --no-pager` says what it decided:
+`playing …`, `waiting: … is next, 2 player(s) online`, `switched to …`. The
+sync script is the only writer of those four lines; the role leaves them
+alone. The title may hold letters, digits, spaces and `' , . ( ) & -` only,
+because the server escapes other punctuation when it rewrites the file.
+
+## Protecting a world
+
+A world exists only in its guest. Two things protect it:
 
 - **Backups.** `guests-weekly` takes the whole guest every Sunday. The dump is
   a snapshot of a running server, not coordinated with a world save: a chunk
@@ -45,23 +97,30 @@ The world exists only in this guest. Two things protect it:
   risky (an upgrade, a rebuild). To restore the world alone from a dump,
   restore it to a spare VMID and copy `data/world` across with the server
   stopped.
-- **The destroy guard.** The resource carries `prevent_destroy`, so a plan that
-  would replace the guest fails instead of deleting it
+- **The destroy guard.** Each resource carries `prevent_destroy`, so a plan
+  that would replace a guest fails instead of deleting it
   ([`terraform/README.md`](../terraform/README.md), § Destroy guards).
 
-To copy the world by hand, stop the server first so the files are complete:
+To copy a guest's own world by hand, stop the server first so the files are
+complete. The sync leaves a stopped server stopped:
 
 ```bash
 ssh root@pve3 "pct exec 131 -- sh -c 'systemctl stop minecraft-java && tar -C /opt/minecraft/data -czf /root/world-\$(date +%F).tar.gz world; systemctl start minecraft-java'"
 ```
+
+While a server plays a published world, its own world is closed and can be
+copied without stopping anything.
 
 ## Settings
 
 The role owns these `server.properties` lines (`minecraft_java_properties`);
 the server writes the rest with its defaults:
 
-- **Survival, easy, 8 players.** An operator can change the first two for a
-  running world from the console or in the game (`gamemode`, `difficulty`).
+- **8 players.** The game mode and the difficulty come with the world (above):
+  survival and easy on a guest's own world, whatever the announcement says on
+  a published one. The server applies both when it starts. An operator can
+  change them for a running world from the console or in the game
+  (`gamemode`, `difficulty`); the next start puts the announced ones back.
 - **Online mode.** Each player signs in with their own Microsoft account that
   owns Java Edition, so the guest needs the WAN. Two people can't play at once
   on one account: the second sign-in ends the first.
@@ -91,7 +150,7 @@ ssh root@pve3 "pct exec 131 -- sh -c 'echo \"op PlayerName\" > /run/minecraft/co
 ```
 
 Player names stay out of this repo, which is public. `ops.json` lives in the
-guest.
+guest, one per server, and covers every world that server plays.
 
 ## Console
 
@@ -105,6 +164,7 @@ journalctl -u minecraft-java -n 20 --no-pager
 
 `systemctl stop minecraft-java` sends `stop`, which saves the world, and waits
 for the server to exit. A server that dies is started again after ten seconds.
+On LXC 132 the commands are the same with `pct exec 132`.
 
 ## Upgrading the server
 
@@ -121,22 +181,26 @@ the pin moves.
 3. In one PR, set `minecraft_java_version`, `minecraft_java_server_url` and
    `minecraft_java_server_sha256`. If the Java version changed, set the three
    `minecraft_java_jre_*` values from Temurin's release page too.
-4. Copy the world (above), then re-run the playbook while nobody is playing.
-   The new jar lands beside the old one and the server restarts on it with the
-   same world.
+4. Copy the world (above), then re-run the playbook on **both** guests while
+   nobody is playing. The new jar lands beside the old one and each server
+   restarts on it with the same world. One pin serves both, so a guest left
+   behind refuses every client that has moved.
 
-A newer server upgrades the world's format when it opens it, and an older
+A newer server upgrades a world's format when it opens it, and an older
 server can't read it afterwards. To go back, restore the copy from step 4.
+Published copies are made for one server version: after a bump, the build repo
+has to publish them again for the new one.
 
 ## Build / rebuild
 
-1. **Firewalla reservation.** `192.168.139.41` is inside the DHCP pool, so the
-   guest's pinned MAC (`BC:24:11:9B:FF:32`) is reserved to it on the Firewalla:
-   the `hosts2` file and the redis `ipAllocation` policy, both set 2026-12-31.
-   New-device quarantine is off, so the new MAC reaches the internet at once.
-2. **Guest:** merged `terraform/minecraft-java.tf` creates the CT on pve3. It
-   has no bind mount, so nothing goes in the mount hook's allowlist.
-3. **Provision**, on the container:
+1. **Firewalla reservation.** `192.168.139.41` and `.40` are inside the DHCP
+   pool, so each guest's pinned MAC (`BC:24:11:9B:FF:32` for 131,
+   `BC:24:11:5E:C7:A2` for 132) is reserved to its address on the Firewalla:
+   the `hosts2` file and the redis `ipAllocation` policy, all set 2026-12-31.
+   New-device quarantine is off, so a new MAC reaches the internet at once.
+2. **Guest:** merged `terraform/minecraft-java.tf` creates the CTs on pve3.
+   They have no bind mount, so nothing goes in the mount hook's allowlist.
+3. **Provision**, on the container (131 here; the same with 132):
 
    ```bash
    ssh root@pve3 "pct exec 131 -- env LC_ALL=C.UTF-8 bash -lc '
@@ -147,10 +211,12 @@ server can't read it afterwards. To go back, restore the copy from step 4.
 
    A changed setting or version restarts the server, so run it while nobody is
    playing (`echo list > /run/minecraft/console`).
-4. **Check:** the play waits for TCP 25565 and prints the server's start lines
-   from the journal. From the LAN, a Java client that has added the server
-   shows it in the list with its version and the MOTD `Home server (Java)`.
+4. **Check:** the play prints what the sync decided, waits for TCP 25565 and
+   prints the server's start lines from the journal. From the LAN, a Java
+   client that has added the server shows it in the list with its version and
+   the name of the world it plays (`Home server (Java)` on a guest's own).
 
-A rebuild from the template starts a **new world**. To keep the old one,
-restore the guest from its latest dump instead, or copy `data/world` out first
-and back in with the server stopped.
+A rebuild from the template starts a **new world** of the guest's own, and
+downloads the announced one again as a fresh copy. To keep what was there,
+restore the guest from its latest dump instead, or copy the folders under
+`data/` out first and back in with the server stopped.

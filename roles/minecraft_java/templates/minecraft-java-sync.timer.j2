@@ -1,0 +1,10 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Check pub.lan for the Java world to play
+
+[Timer]
+OnBootSec=30s
+OnUnitActiveSec={{ minecraft_java_sync_interval }}
+
+[Install]
+WantedBy=timers.target

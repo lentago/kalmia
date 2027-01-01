@@ -178,6 +178,7 @@ runs use the `cpitzi-iac` IAM credentials already on the workstation.
 | 127 | lxc | minecraft-runner-3 | pve3 | n/a — created BY this layer (#320) |
 | 128 | lxc | kiosk-sim | pve4 | n/a — created BY this layer |
 | 131 | lxc | minecraft-java | pve3 | n/a — created BY this layer (#491) |
+| 132 | lxc | minecraft-java-2 | pve3 | n/a — created BY this layer (#494) |
 
 VM 100 (Home Assistant OS) is mission-critical and USB-pinned to pve3
 (Z-Wave/Zigbee/Matter radios; passthrough does not survive migration). It is
@@ -255,6 +256,7 @@ pipeline-recreatable guests unguarded so ordinary replacements still work.
 | HAOS VM 100 | `vm.haos` | yes | Hardware-pinned USB radios (since #28) |
 | backup jobs | `backup-jobs.tf` | yes | Pre-existing |
 | minecraft-java CT 131 | `container.minecraft_java` | yes | The pipeline can recreate the guest (token-created, no keyctl/bind mount) but not the world players built in it, which exists nowhere else between weekly backups |
+| minecraft-java-2 CT 132 | `container.minecraft_java_2` | yes | As CT 131: what players build in the worlds it plays exists nowhere else between weekly backups |
 | brasenia CT 118 | `container.brasenia` | no | Pipeline-recreatable: token-created (nesting alone is allowed on create), no keyctl/bind mount; `terraform_data.brasenia_rebuild` forces a rebuild ([`containers.tf`](containers.tf); create-path evidence on [#63](https://github.com/lentago/kalmia/issues/63#issuecomment-6509707205)) |
 | gha-runner CT 115 | `container.gha_runner` | no | Pipeline-recreatable: token-created, no keyctl/bind mount. Note it runs this pipeline, so a self-replace mid-apply would need manual recovery |
 | pe-publish CT 123 | `container.pe_publish` | no | Pipeline-recreatable: token-created, bind mounts re-attached by the mount hook (§ below) |

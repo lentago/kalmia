@@ -1,0 +1,12 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Play the Java world announced on pub.lan
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+Environment=ANNOUNCE_URL={{ minecraft_java_announce_url }}
+Environment=MINECRAFT_HOME={{ minecraft_java_home }}
+Environment=MINECRAFT_USER={{ minecraft_java_user }}
+ExecStart=/usr/local/bin/minecraft-java-sync

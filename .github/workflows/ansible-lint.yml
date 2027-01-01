@@ -36,6 +36,9 @@ jobs:
       - name: minecraft_lan sync decisions (kalmia#328)
         run: python3 tests/bedrock-lan-sync-decide.py
 
+      - name: minecraft_java sync decisions and refusals (kalmia#494)
+        run: python3 tests/minecraft-java-sync.py
+
       - name: Claude session titles and settings merge
         run: python3 tests/claude-session-title.py
 
