@@ -255,7 +255,7 @@ disk is on node-local `local-lvm`, so a move is an offline migration.
 |---|---|
 | pve (i7-5557U, SMT, 15.5 GiB) | **Retired 2026-12-09.** Never place guests |
 | pve2 (i3-6100U, SMT, 7.6 GiB) | **Retired 2026-12-09.** Never place guests |
-| pve3 (i5-8500T, 31.1 GiB) | HAOS, pinned. At most one batch CT beside it (CT 127). No write-heavy guest while #325 is open |
+| pve3 (i5-8500T, 31.1 GiB) | HAOS, pinned. At most one batch CT beside it (CT 127), and the two Java Edition servers (CT 131, 132; #491, #494), put here for its idle cores. No write-heavy guest while #325 is open: a Java server writes a small autosave every five minutes, and its one larger write is unpacking a published world (tens of MB) on a switch |
 | pve4 (i5-8500T, 31.1 GiB) | The LXC host: services, CI runners, agent workers, k3s-2 |
 | pve5 (i5-8500T, 31.1 GiB) | Workstations, testbeds (pending #366), grafana-stack, k3s-1 |
 
@@ -264,13 +264,14 @@ on one host; HAOS never leaves pve3.
 
 ### Per-node capacity budget
 
-**Memory.** The figures are from #367 (2026-11-28). VM memory counts in full:
+**Memory.** The figures are from #367 (2026-11-28), except pve3's row, redone
+on 2026-12-31 for the two Java servers (#494). VM memory counts in full:
 with `floating = dedicated` nothing is reclaimed. LXC `memory` is a cgroup
 cap, not a reservation.
 
 | Node | VM memory configured (not all can run at once; rule 1) | LXC limits | Physical | In use |
 |---|---|---|---|---|
-| pve3 | 8 GiB (100) | 10 GiB (127) | 31.1 GiB | 6.9 GiB |
+| pve3 | 8 GiB (100) | 22 GiB (127: 10, 131: 6, 132: 6), 0.71× RAM | 31.1 GiB | 13.4 GiB (2026-12-31, with 131 running and before 132) |
 | pve4 | — | 60.5 GiB (1.95× RAM) | 31.1 GiB | 5.6 GiB |
 | pve5 | 24 (102) + 8 (120, 121) = 32 GiB | 8 GiB (105, 119) | 31.1 GiB | 19.2 GiB (2026-12-05, 102 at 16 GiB); ~28.4 with 102 fully resident at 24 |
 

@@ -10,7 +10,13 @@ or sends the server back to the guest's own world:
 The zip sits next to the announcement and holds a world folder's contents, level.dat at its top.
 A new world (by slug and hash) is downloaded, checked against the hash and unpacked into
 data/<slug>-<hash[:8]>, beside the guest's own world (data/world), which this script never
-writes. Earlier copies are kept, so going back to one resumes where it was left.
+writes. Earlier copies are kept, so going back to one resumes where it was left. Nothing
+prunes them, so a world is only downloaded while RESERVE stays free on the disk the worlds
+share: a full disk would break the running world's saves.
+
+The hash and the zip come over the same plain-HTTP channel. The check catches a partial or
+corrupted download. It is no defence against someone who can write to pub.lan: whoever can
+write the announcement chooses the world.
 
 What the server plays is four lines of server.properties: level-name, motd, gamemode and
 difficulty. This script is their only writer. The guest's own world takes them from OWN_WORLD
@@ -27,6 +33,7 @@ the world and left stopped, so a stop-first copy of a world is never interrupted
 Run by minecraft-java-sync.timer. Prints "playing ...", "switched to ...", "waiting ...",
 "set to play ..." or "no announcement ...".
 """
+import fcntl
 import hashlib
 import json
 import os
@@ -59,6 +66,9 @@ DIFFICULTIES = ("peaceful", "easy", "normal", "hard")
 # "!" in values. A title holding one would read back different from what was written, so the
 # announcement may not carry them. The MOTD also has a length limit of its own.
 TITLE_RE = re.compile(r"[A-Za-z0-9 ',.()&-]{1,59}")
+# Kept free on the worlds' disk after a download and after unpacking it. Published copies are
+# never pruned, and the world being played has to keep saving.
+RESERVE = 2 << 30
 
 
 def own_target(own: dict) -> dict:
@@ -186,9 +196,23 @@ def chown_tree(path: Path):
             os.chown(os.path.join(root, n), uid, gid, follow_symlinks=False)
 
 
+def free_bytes(path: Path) -> int:
+    return shutil.disk_usage(path).free
+
+
+def need_room(size: int, what: str):
+    """Stop unless `size` more bytes leave RESERVE free on the worlds' disk."""
+    free = free_bytes(DATA)
+    if free - size < RESERVE:
+        sys.exit(f"not enough disk for {what}: it needs {size >> 20} MiB, {free >> 20} MiB are free and "
+                 f"{RESERVE >> 20} MiB stay free for the worlds already here. Remove an old copy under {DATA}")
+
+
 def unpack(archive: Path, dest: Path):
     """Extract a world zip (a world folder's contents) into dest, refusing anything that would
-    land outside it or isn't a plain file or directory."""
+    land outside it or isn't a plain file or directory, and a world the disk has no room for."""
+    with zipfile.ZipFile(archive) as z:
+        need_room(sum(m.file_size for m in z.infolist()), "the announced world, unpacked")
     tmp = Path(tempfile.mkdtemp(prefix=".incoming-", dir=DATA))
     try:
         with zipfile.ZipFile(archive) as z:
@@ -215,6 +239,9 @@ def fetch(ann: dict, dest: Path):
     try:
         h = hashlib.sha256()
         with os.fdopen(fd, "wb") as out, urllib.request.urlopen(url, timeout=600) as r:
+            # Before the download: the zip and its unpacked copy are on the disk together for a
+            # moment, and a world's files barely compress. unpack() checks the exact size.
+            need_room(3 * int(r.headers.get("Content-Length") or 0), "the announced world's download")
             while chunk := r.read(1 << 20):
                 h.update(chunk)
                 out.write(chunk)
@@ -241,6 +268,14 @@ def announcement():
 
 
 def main():
+    # One sync at a time: the timer's tick and the play's own run would otherwise unpack the same
+    # world and rewrite server.properties together. The second one waits, then sees the first's work.
+    with open(HOME / "sync.lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        sync()
+
+
+def sync():
     try:
         own = json.loads(OWN_WORLD.read_text())
     except (OSError, ValueError) as e:

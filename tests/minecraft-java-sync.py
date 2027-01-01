@@ -28,6 +28,20 @@ ANN_LINES = {"level-name": "Some-World-abababab", "motd": "Some World", "gamemod
              "difficulty": "peaceful"}
 
 
+class Reply(io.BytesIO):
+    """A download as urlopen returns it: the bytes, and the headers the script reads."""
+
+    def __init__(self, data: bytes):
+        super().__init__(data)
+        self.headers = {"Content-Length": str(len(data))}
+        self.taken = 0
+
+    def read(self, *args):
+        chunk = super().read(*args)
+        self.taken += len(chunk)
+        return chunk
+
+
 def players(n):
     def f():
         if n == "never":
@@ -113,6 +127,31 @@ class Files(unittest.TestCase):
                 z.writestr(info, data)
         return path
 
+    def test_unpack_refuses_a_world_the_disk_has_no_room_for(self):
+        z = self.zip({"level.dat": b"x" * 4096})
+        with patch.object(sync, "free_bytes", return_value=sync.RESERVE + 4095):
+            with self.assertRaises(SystemExit) as e:
+                sync.unpack(z, sync.DATA / "Some-World-abababab")
+        self.assertIn("not enough disk", str(e.exception))
+        self.assertEqual([p.name for p in sync.DATA.iterdir()], [])
+
+    def test_unpack_takes_a_world_that_leaves_the_reserve_free(self):
+        z = self.zip({"level.dat": b"x" * 4096})
+        with patch.object(sync, "free_bytes", return_value=sync.RESERVE + 4096):
+            sync.unpack(z, sync.DATA / "Some-World-abababab")
+        self.assertTrue((sync.DATA / "Some-World-abababab/level.dat").exists())
+
+    def test_fetch_refuses_before_downloading_when_the_disk_is_short(self):
+        reply = Reply(b"x" * 1000)
+        with patch.object(sync, "free_bytes", return_value=sync.RESERVE + 2999), \
+                patch.object(sync, "URL", "http://pub.lan/minecraft/java/h.json"), \
+                patch.object(sync.urllib.request, "urlopen", return_value=reply):
+            with self.assertRaises(SystemExit) as e:
+                sync.fetch(ANN, sync.DATA / "Some-World-abababab")
+        self.assertIn("not enough disk", str(e.exception))
+        self.assertEqual(reply.taken, 0)
+        self.assertEqual([p.name for p in self.home.iterdir() if p.name != "data"], [])
+
     def test_props_reads_the_servers_escapes(self):
         sync.PROPS.write_text("#Minecraft server properties\nlevel-type=minecraft\\:normal\nmotd=Some World\n")
         self.assertEqual(sync.props(), {"level-type": "minecraft:normal", "motd": "Some World"})
@@ -155,7 +194,7 @@ class Files(unittest.TestCase):
 
     def test_fetch_refuses_a_wrong_hash(self):
         data = self.zip({"level.dat": "x"}).read_bytes()
-        with patch.object(sync.urllib.request, "urlopen", return_value=io.BytesIO(data)), \
+        with patch.object(sync.urllib.request, "urlopen", return_value=Reply(data)), \
                 patch.object(sync, "URL", "http://pub.lan/minecraft/java/host.json"), self.assertRaises(SystemExit):
             sync.fetch(ANN, sync.DATA / "Some-World-abababab")
         self.assertEqual(list(sync.DATA.iterdir()), [])
@@ -164,7 +203,7 @@ class Files(unittest.TestCase):
     def test_fetch_takes_the_zip_beside_the_announcement(self):
         data = self.zip({"level.dat": "x"}).read_bytes()
         ann = {**ANN, "file": "Some World.zip", "sha256": hashlib.sha256(data).hexdigest()}
-        with patch.object(sync.urllib.request, "urlopen", return_value=io.BytesIO(data)) as get, \
+        with patch.object(sync.urllib.request, "urlopen", return_value=Reply(data)) as get, \
                 patch.object(sync, "URL", "http://pub.lan/minecraft/java/host.json"):
             sync.fetch(ann, sync.DATA / "Some-World-abababab")
         self.assertEqual(get.call_args.args[0], "http://pub.lan/minecraft/java/Some%20World.zip")

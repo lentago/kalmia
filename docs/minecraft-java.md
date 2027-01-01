@@ -77,7 +77,21 @@ Three rules hold for every change:
 - **The guest's own world is never written.** Published copies are separate
   folders. Earlier copies are kept, so going back to a world resumes it where
   it was left, and a new release of a world (a new hash) starts a fresh copy.
-  Nothing prunes old copies: remove them by hand when the disk needs it.
+  Nothing prunes old copies, because a copy is where the players' changes to
+  that world live. Instead the script downloads a world only while 2 GiB stay
+  free on the guest's disk afterwards, so old copies can't crowd out the saves
+  of the world being played. When it refuses, the unit fails with
+  `not enough disk`, and the server keeps playing what it had: remove a copy
+  nobody wants under `/opt/minecraft/data` and the next tick goes on.
+
+**What the hash is for.** The announcement and the zip come from pub.lan over
+plain HTTP, so the SHA-256 check catches a partial or corrupted download and
+nothing more. Whoever can write to that folder on the NAS share chooses what
+the servers play. That is the same trust the Bedrock server's `lan.json`
+already carries, and the servers are LAN only.
+
+Only one sync runs at a time (a lock file, `/opt/minecraft/sync.lock`): the
+play's own run and a timer tick that meet wait for each other.
 
 `journalctl -u minecraft-java-sync -n 5 --no-pager` says what it decided:
 `playing …`, `waiting: … is next, 2 player(s) online`, `switched to …`. The
