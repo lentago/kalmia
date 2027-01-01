@@ -1,8 +1,9 @@
 ---
 # ============================================================================
-# minecraft_java — a Minecraft Java Edition server on LXC 131 (pve3, #491) that
-# Java clients on the LAN add by address. One persistent world, kept in the
-# guest. See docs/minecraft-java.md.
+# minecraft_java — a Minecraft Java Edition server that Java clients on the LAN
+# add by address: LXC 131 and LXC 132 on pve3 (#491, #494). Each has one
+# persistent world of its own, kept in the guest, and can play a published
+# world announced on pub.lan instead. See docs/minecraft-java.md.
 # ============================================================================
 minecraft_java_user: minecraft
 # data/ is the server's working directory: the world, server.properties, the
@@ -44,10 +45,10 @@ minecraft_java_eula: true
 # its defaults on first start and keeps these. It rewrites the file as a Java
 # properties file, which escapes ":", "=", "#" and "!" in values: a value with
 # one of those would change on every play, so don't use them here.
+# Four lines are left out: level-name, motd, gamemode and difficulty say which
+# world the server plays and how, and the sync script is their only writer
+# (minecraft_java_own_world and the announcement, below).
 minecraft_java_properties:
-  motd: Home server (Java)
-  gamemode: survival
-  difficulty: easy
   max-players: "8"
   # Each player signs in with their own Microsoft account (needs the WAN).
   online-mode: "true"
@@ -65,3 +66,23 @@ minecraft_java_properties:
   # remote console is needed.
   enable-rcon: "false"
   management-server-enabled: "false"
+
+# How the guest's own world (data/world) is played. The sync script writes
+# these into server.properties whenever the server is on that world. An
+# operator can still change the game mode and difficulty of a running world
+# from the console. The MOTD takes letters, digits, spaces and ' , . ( ) & -
+# only: the server escapes the rest when it rewrites the file.
+minecraft_java_own_world:
+  motd: Home server (Java)
+  gamemode: survival
+  difficulty: easy
+
+# The announcement each server follows: JSON on pub.lan, named for the guest's
+# hostname, so one role serves every Java server with no per-host variable. It
+# names a published world (a zip next to it, its SHA-256, a slug and a title)
+# and the game mode and difficulty to play it in, or sends the server back to
+# its own world. With no file there a server keeps playing what it plays now.
+# The private build repo writes it; no world name lives in this repo. Empty
+# turns the lookup off.
+minecraft_java_announce_url: "http://pub.lan/minecraft/java/{{ ansible_hostname }}.json"
+minecraft_java_sync_interval: 1min

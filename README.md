@@ -326,9 +326,10 @@ The sixth: `minecraft-lan.yml` + the `minecraft_lan` role provision LXC 125, a
 Bedrock Dedicated Server that LAN clients join as an added server, serving the
 world the pub.lan worlds page announces — see
 [`docs/minecraft-lan.md`](docs/minecraft-lan.md). Beside it,
-`minecraft-java.yml` + the `minecraft_java` role provision LXC 131, a Java
-Edition server with one persistent world, for the Java clients the Bedrock
-server can't take — see [`docs/minecraft-java.md`](docs/minecraft-java.md).
+`minecraft-java.yml` + the `minecraft_java` role provision LXC 131 and 132,
+Java Edition servers for the Java clients the Bedrock server can't take. Each
+plays its own persistent world or a published one announced on pub.lan — see
+[`docs/minecraft-java.md`](docs/minecraft-java.md).
 
 The seventh is a Raspberry Pi
 ([#476](https://github.com/lentago/kalmia/issues/476)). `forge/pi/` writes,

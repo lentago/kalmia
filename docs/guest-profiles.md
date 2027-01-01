@@ -30,7 +30,7 @@ guest moves:
 | Disposable test VM | 120 xubuntu-test, 121 fedora-xfce-test | Reset to a `pristine` snapshot between provisioning runs ([`testbed.md`](testbed.md)) | kalmia |
 | CI runner LXC | 115 gha-runner, **123 pe-publish**, 124 minecraft-runner, 126 minecraft-runner-2, 127 minecraft-runner-3, 130 pm-publish | Run GitHub Actions jobs; rebuildable from template + playbook | kalmia |
 | Agent worker LXC | 110 – 112, 116, 117 (claude-runner 1 – 5) | Headless Claude workers taking queued jobs | **claytonia** (profile defined here, codified in lentago/claytonia `terraform/`) |
-| Service LXC | 105 grafana-stack, 113 n8n, 114 pub, 118 brasenia, 125 minecraft-lan, 128 kiosk-sim, 131 minecraft-java | A long-running LAN service other things depend on | kalmia |
+| Service LXC | 105 grafana-stack, 113 n8n, 114 pub, 118 brasenia, 125 minecraft-lan, 128 kiosk-sim, 131 minecraft-java, 132 minecraft-java-2 | A long-running LAN service other things depend on | kalmia |
 | Cluster-node LXC | 119 k3s-1, 122 k3s-2 | A member of the osmunda k3s cluster | kalmia |
 
 **Change from #367:** CT 123 `pe-publish` moves from *Service* to *CI runner*.
@@ -196,7 +196,7 @@ PR for this doc lists the pool's gaps for filing there.
 | Node | pve4 (claytonia's `node_name`) | |
 | Backups | excluded from `guests-weekly` (a kalmia job, #377) | Rebuildable from the image; state is on the NAS |
 
-### Service LXC — 105, 113, 114, 118, 125, 128, 131
+### Service LXC — 105, 113, 114, 118, 125, 128, 131, 132
 
 | Attribute | Target | Reason |
 |---|---|---|
@@ -205,8 +205,8 @@ PR for this doc lists the pool's gaps for filing there.
 | `cpuunits` | 100 (PVE default, explicit; `cpu_units` in the `service` profile, #374) | Services keep full weight against batch classes |
 | Mount points | 114: root@pam bind mounts (import-only); 125: one hook mount, `ro=1` | |
 | `tags` | `class-service`, `kalmia` | |
-| Node | pve4, except 105 on pve5 and 131 on pve3 | 131's tick loop is one thread, and pve4's cores are the busy ones |
-| Backups | `guests-weekly` | Services hold state (n8n workflows, Grafana config, worlds on 125 and 131) |
+| Node | pve4, except 105 on pve5 and 131 and 132 on pve3 | A Java server's tick loop is one thread, and pve4's cores are the busy ones |
+| Backups | `guests-weekly` | Services hold state (n8n workflows, Grafana config, worlds on 125, 131 and 132) |
 
 ### Cluster-node LXC — 119, 122
 
@@ -255,7 +255,7 @@ disk is on node-local `local-lvm`, so a move is an offline migration.
 |---|---|
 | pve (i7-5557U, SMT, 15.5 GiB) | **Retired 2026-12-09.** Never place guests |
 | pve2 (i3-6100U, SMT, 7.6 GiB) | **Retired 2026-12-09.** Never place guests |
-| pve3 (i5-8500T, 31.1 GiB) | HAOS, pinned. At most one batch CT beside it (CT 127). No write-heavy guest while #325 is open |
+| pve3 (i5-8500T, 31.1 GiB) | HAOS, pinned. At most one batch CT beside it (CT 127), and the two Java Edition servers (CT 131, 132; #491, #494), put here for its idle cores. No write-heavy guest while #325 is open: a Java server writes a small autosave every five minutes, and its one larger write is unpacking a published world (tens of MB) on a switch |
 | pve4 (i5-8500T, 31.1 GiB) | The LXC host: services, CI runners, agent workers, k3s-2 |
 | pve5 (i5-8500T, 31.1 GiB) | Workstations, testbeds (pending #366), grafana-stack, k3s-1 |
 
@@ -264,13 +264,14 @@ on one host; HAOS never leaves pve3.
 
 ### Per-node capacity budget
 
-**Memory.** The figures are from #367 (2026-11-28). VM memory counts in full:
+**Memory.** The figures are from #367 (2026-11-28), except pve3's row, redone
+on 2026-12-31 for the two Java servers (#494). VM memory counts in full:
 with `floating = dedicated` nothing is reclaimed. LXC `memory` is a cgroup
 cap, not a reservation.
 
 | Node | VM memory configured (not all can run at once; rule 1) | LXC limits | Physical | In use |
 |---|---|---|---|---|
-| pve3 | 8 GiB (100) | 10 GiB (127) | 31.1 GiB | 6.9 GiB |
+| pve3 | 8 GiB (100) | 22 GiB (127: 10, 131: 6, 132: 6), 0.71× RAM | 31.1 GiB | 13.4 GiB (2026-12-31, with 131 running and before 132) |
 | pve4 | — | 60.5 GiB (1.95× RAM) | 31.1 GiB | 5.6 GiB |
 | pve5 | 24 (102) + 8 (120, 121) = 32 GiB | 8 GiB (105, 119) | 31.1 GiB | 19.2 GiB (2026-12-05, 102 at 16 GiB); ~28.4 with 102 fully resident at 24 |
 
@@ -395,6 +396,7 @@ read as words in the tree.
 | 128 | kiosk-sim | service | kalmia | disposable | home | weekly | |
 | 130 | pm-publish | ci-runner | kalmia | standard | publishing | none | |
 | 131 | minecraft-java | service | kalmia | standard | minecraft | weekly | |
+| 132 | minecraft-java-2 | service | kalmia | standard | minecraft | weekly | |
 | 110 – 112, 116, 117 | claude-runner{,-2 … -5} | agent-worker | claytonia | standard | agents | none | |
 
 - **VM 102** is on its own `workstation-daily` job (`guests-weekly` excludes
@@ -469,7 +471,7 @@ and their membership live in [`terraform/pools.tf`](../terraform/pools.tf).
 | `platform` | Shared services: observability, web, automation | 105 grafana-stack, 113 n8n, 114 pub |
 | `ci` | GitHub Actions runners | 115 gha-runner, 123 pe-publish, 124 minecraft-runner, 126 minecraft-runner-2, 127 minecraft-runner-3, 130 pm-publish |
 | `k8s` | k3s cluster nodes | 119 k3s-1, 122 k3s-2 |
-| `minecraft` | The LAN Minecraft servers | 125 minecraft-lan, 131 minecraft-java |
+| `minecraft` | The LAN Minecraft servers | 125 minecraft-lan, 131 minecraft-java, 132 minecraft-java-2 |
 | `claytonia` | (owned by lentago/claytonia) | 110 – 112, 116, 117 |
 
 **Rule.** A guest's pool comes from its `guest_meta` entry, so a new guest

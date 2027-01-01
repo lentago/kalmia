@@ -56,6 +56,7 @@ locals {
     minecraft_runner_3 = proxmox_virtual_environment_container.minecraft_runner_3.vm_id
     minecraft_lan      = proxmox_virtual_environment_container.minecraft_lan.vm_id
     minecraft_java     = proxmox_virtual_environment_container.minecraft_java.vm_id
+    minecraft_java_2   = proxmox_virtual_environment_container.minecraft_java_2.vm_id
     kiosk_sim          = proxmox_virtual_environment_container.kiosk_sim.vm_id
     pm_publish         = proxmox_virtual_environment_container.pm_publish.vm_id
   }

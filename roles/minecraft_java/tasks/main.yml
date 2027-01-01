@@ -2,8 +2,10 @@
 # ============================================================================
 # minecraft_java — downloads the pinned Java runtime and the pinned Minecraft
 # Java Edition server, each into a path named for its version, and installs
-# minecraft-java.service, whose console is a FIFO. The world, the settings and
+# minecraft-java.service, whose console is a FIFO. The worlds, the settings and
 # the player lists live in data/, outside both, so an upgrade keeps them.
+# minecraft-java-sync.timer decides which world the server plays: the guest's
+# own, or one announced on pub.lan (#494).
 # ============================================================================
 - name: Install the server's dependencies
   ansible.builtin.apt:
@@ -11,6 +13,8 @@
       - ca-certificates
       - tar
       - gzip
+      # The sync script.
+      - python3
     state: present
     update_cache: true
   become: true
@@ -121,8 +125,23 @@
   become: true
   notify: Restart the Minecraft Java server
 
-# ---------------------------------------------------------------- the service
-- name: Install the systemd unit
+# ------------------------------------------------------------ the world sync
+- name: Say how the guest's own world is played
+  ansible.builtin.copy:
+    content: "{{ minecraft_java_own_world | to_nice_json }}\n"
+    dest: "{{ minecraft_java_home }}/own-world.json"
+    mode: "0644"
+  become: true
+
+- name: Install the world sync script
+  ansible.builtin.copy:
+    src: minecraft-java-sync.py
+    dest: /usr/local/bin/minecraft-java-sync
+    mode: "0755"
+  become: true
+
+# ---------------------------------------------------------------- the services
+- name: Install the server's systemd unit
   ansible.builtin.template:
     src: minecraft-java.service.j2
     dest: /etc/systemd/system/minecraft-java.service
@@ -131,11 +150,35 @@
   register: minecraft_java_unit
   notify: Restart the Minecraft Java server
 
+- name: Install the world sync's systemd units
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    mode: "0644"
+  loop:
+    - minecraft-java-sync.service
+    - minecraft-java-sync.timer
+  become: true
+  register: minecraft_java_sync_units
+
 - name: Reload systemd after a unit change
   ansible.builtin.systemd_service:
     daemon_reload: true
   become: true
-  when: minecraft_java_unit.changed
+  when: minecraft_java_unit.changed or minecraft_java_sync_units.changed
+
+# One sync before the first start, so a new server comes up on the world it
+# should play and never creates a stray one. On a running server this is one
+# more timer tick: it waits while anyone is playing.
+- name: Decide which world the server plays
+  ansible.builtin.command: /usr/local/bin/minecraft-java-sync
+  environment:
+    ANNOUNCE_URL: "{{ minecraft_java_announce_url }}"
+    MINECRAFT_HOME: "{{ minecraft_java_home }}"
+    MINECRAFT_USER: "{{ minecraft_java_user }}"
+  register: minecraft_java_sync
+  changed_when: "'switched to' in minecraft_java_sync.stdout or 'set to play' in minecraft_java_sync.stdout"
+  become: true
 
 - name: Restart the server now if anything it reads changed
   ansible.builtin.meta: flush_handlers
@@ -147,11 +190,18 @@
     state: started
   become: true
 
-# The first start also creates the world.
+# The first start also creates the guest's own world, if that is what it plays.
 - name: Wait for the server to take connections
   ansible.builtin.wait_for:
     port: "{{ minecraft_java_properties['server-port'] | int }}"
     timeout: 300
+
+- name: Enable and start the world sync timer
+  ansible.builtin.systemd_service:
+    name: minecraft-java-sync.timer
+    enabled: true
+    state: started
+  become: true
 
 - name: Read the server's last start from the journal
   ansible.builtin.command: journalctl -u minecraft-java.service -g "Starting minecraft server version|Done \(" -n 2 -o cat --no-pager
@@ -161,4 +211,4 @@
 
 - name: Show what the server is doing
   ansible.builtin.debug:
-    msg: "{{ minecraft_java_started.stdout_lines }}"
+    msg: "{{ minecraft_java_sync.stdout_lines + minecraft_java_started.stdout_lines }}"
